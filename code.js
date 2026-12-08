@@ -39,6 +39,16 @@ function hasVideoFill(node) {
   return node.fills.some(function(f) { return f.type === 'VIDEO' && f.visible !== false; });
 }
 
+// True when the node has rounded corners. Exports here square them on a clone, but a Figma render
+// link (what the AEM push hands to AEM) shows the frame as it is in the file.
+function hasRoundedCorners(node) {
+  if (node.cornerRadius === figma.mixed) return true;
+  if (typeof node.cornerRadius === 'number' && node.cornerRadius > 0) return true;
+  return ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'].some(function(k) {
+    return typeof node[k] === 'number' && node[k] > 0;
+  });
+}
+
 function getVideoHash(node) {
   if (!node.fills || node.fills === figma.mixed) return null;
   var fill = node.fills.find(function(f) { return f.type === 'VIDEO'; });
@@ -383,6 +393,17 @@ async function doScan(nodes, ratioList, existingGroups) {
 }
 
 // ── Startup ───────────────────────────────────────────────────────────────────
+// The AEM push asks Figma's REST API to render frames, which needs this file's key and the person's
+// Figma access token. figma.fileKey needs "enablePrivatePluginApi" in manifest.json; if it's missing,
+// a file link the person pasted is kept in this file's plugin data instead.
+(async function sendAemSetup() {
+  var fileKey = '';
+  try { fileKey = figma.fileKey || figma.root.getPluginData('figmaFileKey') || ''; } catch (e) {}
+  var token = '';
+  try { token = (await figma.clientStorage.getAsync('figmaToken')) || ''; } catch (e) {}
+  figma.ui.postMessage({ type: 'aem-setup', fileKey: fileKey, figmaToken: token });
+})();
+
 figma.clientStorage.getAsync('prefs').then(async function(prefs) {
   if (prefs) figma.ui.postMessage({ type: 'prefs', model: prefs.model || '', page: prefs.page || '' });
 
@@ -408,6 +429,18 @@ figma.clientStorage.getAsync('prefs').then(async function(prefs) {
 }).catch(function() {});
 
 figma.ui.onmessage = async function(msg) {
+
+  // ── AEM PUSH SETUP ──────────────────────────────────────────────────────────
+  // The Figma access token stays in this person's local plugin storage (not in the file).
+  if (msg.type === 'save-figma-token') {
+    if (msg.token) await figma.clientStorage.setAsync('figmaToken', String(msg.token));
+    else await figma.clientStorage.deleteAsync('figmaToken');
+    return;
+  }
+  if (msg.type === 'save-file-key') {
+    try { figma.root.setPluginData('figmaFileKey', String(msg.fileKey || '')); } catch (e) {}
+    return;
+  }
 
   // ── SAVE PREFS ──────────────────────────────────────────────────────────────
   if (msg.type === 'save-prefs') {
@@ -743,6 +776,8 @@ figma.ui.onmessage = async function(msg) {
                   pngBase64: btoa(vBin),
                   origKB: Math.round(vBytes.length / 1024),
                   assetType: 'video',
+                  nodeId: dNode.id,
+                  scale: 1,
                 });
                 vSent = true;
               }
@@ -750,7 +785,7 @@ figma.ui.onmessage = async function(msg) {
           } catch(ve) {}
         }
         if (!vSent) {
-          figma.ui.postMessage({ type: 'export-video-placeholder', name: dName });
+          figma.ui.postMessage({ type: 'export-video-placeholder', name: dName, nodeId: dNode.id });
         }
       } else {
         var dClone = null;
@@ -771,7 +806,8 @@ figma.ui.onmessage = async function(msg) {
 
           var dBin = '';
           for (var db = 0; db < dBytes.length; db++) dBin += String.fromCharCode(dBytes[db]);
-          figma.ui.postMessage({ type: 'export-item', cellName: dName, pngBase64: btoa(dBin), origKB: Math.round(dBytes.length / 1024) });
+          figma.ui.postMessage({ type: 'export-item', cellName: dName, pngBase64: btoa(dBin), origKB: Math.round(dBytes.length / 1024),
+                                 nodeId: dNode.id, scale: dScale, rounded: hasRoundedCorners(dNode) });
         } catch (dErr) {
           try { if (dClone) { dClone.remove(); dClone = null; } } catch (e2) {}
           figma.ui.postMessage({ type: 'export-item-error', name: dName, error: dErr.message || 'export failed' });
@@ -830,6 +866,9 @@ figma.ui.onmessage = async function(msg) {
           cellName: cellItem.name,
           pngBase64: btoa(binary),
           origKB: Math.round(bytes.length / 1024),
+          nodeId: cellItem.node.id,
+          scale: exportScale,
+          rounded: hasRoundedCorners(cellItem.node),
         });
       } catch (err) {
         figma.ui.postMessage({ type: 'export-item-error', name: cellItem.name, error: err.message || 'export failed' });
@@ -934,6 +973,8 @@ figma.ui.onmessage = async function(msg) {
                     pngBase64: btoa(vBin),
                     origBytes: vBytes.length,
                     assetType: 'video',
+                    nodeId: n.id,
+                    scale: 1,
                     width: Math.round(n.width),
                     height: Math.round(n.height),
                   });
@@ -980,6 +1021,9 @@ figma.ui.onmessage = async function(msg) {
             pngBase64: btoa(binary),
             origBytes: bytes.length,
             assetType: 'image',
+            nodeId: n.id,
+            scale: exportScale,
+            rounded: hasRoundedCorners(n),
             width: Math.round(n.width),
             height: Math.round(n.height),
           });

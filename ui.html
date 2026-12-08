@@ -302,7 +302,28 @@
   .exp-sl-val { font-size:11px; color:#ccc; font-family:monospace; width:22px; text-align:right; flex-shrink:0; }
   .exp-col-right-foot { padding:10px 14px; border-top:1px solid #252525; flex-shrink:0; display:flex; flex-direction:column; gap:7px; }
   .exp-save-path-row { display:flex; align-items:center; gap:5px; }
-  .aem-section { border-top:1px solid #252525; padding:10px 14px; flex-shrink:0; }
+  .aem-section { border-top:1px solid #252525; padding:10px 14px; flex-shrink:1; min-height:0; overflow-y:auto; max-height:60%; }
+  .aem-section a { color:#7c6ff7; }
+  .aem-who { font-size:9px; color:#4caf50; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  select.aem-input { padding:3px 5px; }
+  .aem-input.invalid { border-color:#ff9800; }
+  .aem-plan { border:1px solid #2a2a2a; border-radius:3px; background:#111; font-size:9px; color:#888; }
+  .aem-plan-head { padding:6px 7px; border-bottom:1px solid #222; line-height:1.4; word-break:break-all; }
+  .aem-plan-head.prod { color:#ff9800; }
+  .aem-plan-rows { max-height:150px; overflow-y:auto; }
+  .aem-prow { padding:4px 7px; border-bottom:1px solid #1c1c1c; }
+  .aem-prow:last-child { border-bottom:none; }
+  .aem-prow-top { display:flex; gap:5px; align-items:baseline; }
+  .aem-prow-name { flex:1; color:#bbb; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .aem-prow-why { color:#666; margin-top:2px; word-break:break-word; }
+  .aem-prow-why.warn { color:#c98a2e; }
+  .aem-tag { flex-shrink:0; font-weight:600; letter-spacing:0.3px; }
+  .aem-tag.import { color:#7c6ff7; }
+  .aem-tag.skip { color:#666; }
+  .aem-tag.error, .aem-tag.failed { color:#ff6b6b; }
+  .aem-tag.queued, .aem-tag.importing { color:#888; animation:expPulse 1s ease-in-out infinite; }
+  .aem-tag.done { color:#4caf50; }
+  .aem-plan-foot { display:flex; gap:5px; padding:6px 7px; border-top:1px solid #222; }
   .aem-input { width:100%; background:#111; border:1px solid #2a2a2a; border-radius:3px; color:#ccc; font-size:10px; padding:4px 7px; box-sizing:border-box; }
   .aem-input::placeholder { color:#444; }
   .aem-input:focus { outline:none; border-color:#7c6ff7; }
@@ -524,17 +545,37 @@
 
     </div>
 
-    <!-- AEM section -->
+    <!-- AEM section: pushes through the AEM connector (Adobe's AEM MCP server), signed in with the person's Adobe ID -->
     <div class="aem-section">
-      <div style="font-size:10px;font-weight:600;color:#7c6ff7;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:8px">AEM</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <span style="font-size:10px;font-weight:600;color:#7c6ff7;letter-spacing:0.5px;text-transform:uppercase">AEM</span>
+        <span id="expAemWho" class="aem-who"></span>
+      </div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <input id="expAemFolder" class="aem-input" type="text" placeholder="DAM folder e.g. /content/dam/brand"
-               oninput="expSaveAemConfig()" />
-        <input id="expAemUser" class="aem-input" type="text" placeholder="Username" />
-        <input id="expAemPass" class="aem-input" type="password" placeholder="Password" />
-        <button class="btn btn-primary btn-small" id="expAemPushBtn" onclick="expPushToAem()" style="width:100%;background:#1a3a2a;border-color:#4caf50;color:#4caf50;padding:7px">
-          ↑ Push approved to AEM
+        <button class="btn btn-secondary btn-small" id="expAemSignBtn" onclick="expAemSignInOut()" style="width:100%">Sign in with Adobe ID</button>
+        <select id="expAemEnv" class="aem-input" onchange="expAemOnConfigChange()" title="AEM author environment"></select>
+        <input id="expAemFolder" class="aem-input" type="text" spellcheck="false" autocomplete="off"
+               placeholder="DAM folder, e.g. /content/dam/country/uk/en/…" oninput="expAemOnConfigChange()" />
+        <div id="expAemFolderHint" class="aem-status">Must already exist in AEM. Agree it with the Content team.</div>
+
+        <div id="expAemFigmaTokenRow" style="display:none;flex-direction:column;gap:4px">
+          <div style="display:flex;gap:4px">
+            <input id="expAemFigmaToken" class="aem-input" type="password" autocomplete="off" spellcheck="false"
+                   placeholder="Figma access token" />
+            <button class="btn btn-secondary btn-small" onclick="expAemSaveFigmaToken()" style="padding:3px 7px">Save</button>
+          </div>
+          <div class="aem-status">AEM downloads each frame from a Figma render link. Make a token in Figma → Settings → Security → Personal access tokens, with only <b>File content: Read</b>.</div>
+        </div>
+        <div id="expAemFigmaTokenSaved" class="aem-status" style="display:none">
+          Figma token saved on this computer · <a href="#" onclick="expAemForgetFigmaToken();return false">Forget</a>
+        </div>
+        <input id="expAemFileLink" class="aem-input" type="text" spellcheck="false" autocomplete="off" style="display:none"
+               placeholder="This Figma file's link (Share → Copy link)" oninput="expAemOnFileLinkChange()" />
+
+        <button class="btn btn-primary btn-small" id="expAemPushBtn" onclick="expAemCheck()" style="width:100%;background:#1a3a2a;border-color:#4caf50;color:#4caf50;padding:7px">
+          Check approved for AEM
         </button>
+        <div id="expAemPlan" class="aem-plan" style="display:none"></div>
         <div id="expAemStatus" class="aem-status"></div>
       </div>
     </div>
@@ -1101,7 +1142,8 @@
       var isVid = msg.assetType === 'video';
       var endpoint = isVid ? '/receive-figma-asset' : '/receive-from-figma';
       var body = isVid
-        ? JSON.stringify({ name: msg.cellName, pngBase64: msg.pngBase64, assetType: 'video' })
+        ? JSON.stringify({ name: msg.cellName, pngBase64: msg.pngBase64, assetType: 'video',
+                           nodeId: msg.nodeId || '', scale: msg.scale || 1 })
         : JSON.stringify(msg);
       var res = await fetch('http://localhost:5050' + endpoint, {
         method: 'POST',
@@ -1378,6 +1420,7 @@
     try {
       var url, body;
       if (msg.assetType === 'video_placeholder') {
+        if (msg.nodeId) expNodeByStem[expStem(msg.name)] = msg.nodeId;
         var vd = null;
         // 1. Node ID lookup — node IDs never change, so this is a guaranteed match
         if (msg.nodeId) {
@@ -1422,7 +1465,8 @@
       var r = await fetch('http://localhost:5050/receive-figma-asset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: msg.name, pngBase64: msg.pngBase64, assetType: msg.assetType || 'image' })
+        body: JSON.stringify({ name: msg.name, pngBase64: msg.pngBase64, assetType: msg.assetType || 'image',
+                               nodeId: msg.nodeId || '', scale: msg.scale || 1, rounded: !!msg.rounded })
       });
       var d = await r.json();
       if (d.error) return;
@@ -1859,68 +1903,319 @@
   var expSaveFolder = '';
 
   // ── AEM ──────────────────────────────────────────────────────────────────
-  function expSaveAemConfig() {
-    var folder = document.getElementById('expAemFolder').value.trim();
-    fetch('http://localhost:5050/save-aem-config', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aem_folder: folder })
-    }).catch(function() {});
+  // Pushes through the AEM connector (Adobe's AEM Content MCP server) via export_tool.py:
+  //   1. Sign in with Adobe ID (browser). AEM applies the person's own permissions.
+  //   2. Check: the server asks Figma to render each approved frame, checks AEM can download the link,
+  //      and checks nothing with that name is already in the folder. Nothing is written yet.
+  //   3. The person confirms, then the server imports each link and follows the import jobs.
+  // AEM's import is URL-only, so AEM gets Figma's PNG render of the frame, not the optimised local file.
+  var AEM_SERVER = 'http://localhost:5050';
+  var AEM_FOLDER_RES = [/^\/content\/dam\/teams\/[a-z0-9-]+(\/[a-z0-9._-]+)*$/, /^\/content\/dam\/country\/uk\/[a-z0-9._\/-]+[a-z0-9]$/];
+  var expAem = { signedIn: false, signingIn: false, who: '', envs: [], fileKey: '', figmaToken: '',
+                 plan: null, signInTimer: null, pushTimer: null, saveTimer: null, loaded: false };
+  var expNodeByStem = {}; // stem → Figma node id, for videos the server never received from Figma
+
+  function expEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function expStem(name) { return String(name || '').replace(/\.[^.\/]+$/, ''); }
+
+  function expAemSay(text, color) {
+    var el = document.getElementById('expAemStatus');
+    el.style.color = color || '#888';
+    el.innerHTML = text;
   }
 
+  async function expAemFetch(path, body) {
+    var opts = body === undefined ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    var r = await fetch(AEM_SERVER + path, opts);
+    return r.json();
+  }
+
+  // Called when the Export tab opens.
   async function expLoadAemConfig() {
     try {
-      var r = await fetch('http://localhost:5050/get-aem-config');
-      var d = await r.json();
-      if (d.aem_folder) document.getElementById('expAemFolder').value = d.aem_folder;
-    } catch(e) {}
+      var d = await expAemFetch('/aem/status');
+      expAemApplyStatus(d);
+      if (!expAem.loaded) {
+        var folder = document.getElementById('expAemFolder');
+        if (d.savedFolder && !folder.value) folder.value = d.savedFolder;
+        expAemFillEnvs(d.environments || [], d.savedAuthor || d.defaultAuthor);
+        expAem.loaded = true;
+        expAemValidateFolder();
+      }
+    } catch (e) {
+      expAemSay('Export tool offline. Start export_tool.py to push to AEM.', '#ff6b6b');
+    }
   }
 
-  async function expPushToAem() {
-    var aemFolder = document.getElementById('expAemFolder').value.trim();
-    var aemUser   = document.getElementById('expAemUser').value.trim();
-    var aemPass   = document.getElementById('expAemPass').value;
-    var statusEl  = document.getElementById('expAemStatus');
-    var btn       = document.getElementById('expAemPushBtn');
+  function expAemFillEnvs(envs, selected) {
+    var sel = document.getElementById('expAemEnv');
+    var current = sel.value || selected;
+    if (!envs.length) return;
+    expAem.envs = envs;
+    sel.innerHTML = envs.map(function(e) {
+      return '<option value="' + expEsc(e.url) + '">' + expEsc(e.label) + '</option>';
+    }).join('');
+    if (envs.some(function(e) { return e.url === current; })) sel.value = current;
+  }
 
-    if (!aemFolder) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'Enter the DAM folder path.'; return; }
-    if (expApproved.size === 0) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'Approve files first (tick the checkboxes).'; return; }
+  function expAemIsProd() {
+    var url = document.getElementById('expAemEnv').value;
+    return expAem.envs.some(function(e) { return e.url === url && e.prod; });
+  }
 
-    var items = expFiles
-      .filter(function(f) { return expApproved.has(f.name) && f.fullPath; })
-      .map(function(f) { return { name: f.name, fullPath: f.fullPath, settings: expSettings[f.name] || {} }; });
-    if (!items.length) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'No approved files ready to upload.'; return; }
-
-    items.forEach(function(item) { expAemStatus[item.name] = 'uploading'; });
-    expRenderFileList();
-    btn.disabled = true; btn.textContent = 'Pushing…';
-    statusEl.style.color = '#888';
-    statusEl.textContent = 'Uploading ' + items.length + ' file(s)…';
-
-    try {
-      var res = await fetch('http://localhost:5050/push-to-aem', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aem_folder: aemFolder, username: aemUser, password: aemPass, items: items })
-      });
-      var data = await res.json();
-      if (data.error) {
-        items.forEach(function(item) { expAemStatus[item.name] = 'fail'; });
-        statusEl.style.color = '#ff6b6b';
-        statusEl.textContent = '✗ ' + data.error;
-      } else {
-        data.results.forEach(function(r) { expAemStatus[r.name] = r.success ? 'ok' : 'fail'; });
-        var ok  = data.results.filter(function(r) { return r.success; }).length;
-        var bad = data.results.length - ok;
-        statusEl.style.color = bad ? '#ff9800' : '#4caf50';
-        statusEl.textContent = '✓ ' + ok + ' uploaded' + (bad ? ', ' + bad + ' failed' : '') + '.';
-      }
-    } catch(e) {
-      items.forEach(function(item) { expAemStatus[item.name] = 'fail'; });
-      statusEl.style.color = '#ff6b6b';
-      statusEl.textContent = '✗ ' + (e.message || 'Server unreachable');
-    } finally {
-      expRenderFileList();
-      btn.disabled = false; btn.textContent = '↑ Push approved to AEM';
+  function expAemApplyStatus(d) {
+    var wasSignedIn = expAem.signedIn;
+    expAem.signedIn  = !!d.signedIn;
+    expAem.signingIn = !!d.signingIn;
+    expAem.who       = d.who || '';
+    var btn = document.getElementById('expAemSignBtn');
+    var who = document.getElementById('expAemWho');
+    btn.textContent = expAem.signedIn ? 'Sign out of AEM' : expAem.signingIn ? 'Cancel sign-in' : 'Sign in with Adobe ID';
+    who.textContent = expAem.signedIn ? '● ' + (expAem.who || 'signed in') : '';
+    who.title = expAem.who;
+    if (d.signInError) expAemSay('✗ ' + expEsc(d.signInError), '#ff6b6b');
+    if (expAem.signedIn && !wasSignedIn) {
+      expAemSay('Signed in. AEM applies your own permissions.', '#4caf50');
+      // Show the environments this Adobe ID can reach.
+      expAemFetch('/aem/environments').then(function(e) {
+        if (e.environments) expAemFillEnvs(e.environments, document.getElementById('expAemEnv').value);
+      }).catch(function() {});
     }
+  }
+
+  async function expAemSignInOut() {
+    clearInterval(expAem.signInTimer);
+    expAemCancelPlan();
+    try {
+      if (expAem.signedIn || expAem.signingIn) {
+        expAemApplyStatus(await expAemFetch('/aem/sign-out', {}));
+        expAemSay('Signed out of AEM.', '#888');
+        return;
+      }
+      var d = await expAemFetch('/aem/sign-in', {});
+      if (d.error) { expAemSay('✗ ' + expEsc(d.error), '#ff6b6b'); return; }
+      expAemApplyStatus(d);
+      if (d.signedIn) return;
+      expAemSay('Sign in with your Adobe ID in the browser window that just opened.' +
+        (d.authUrl ? ' <a href="' + expEsc(d.authUrl) + '" target="_blank">No window? Open it</a>.' : ''));
+      var started = Date.now();
+      expAem.signInTimer = setInterval(async function() {
+        try {
+          var s = await expAemFetch('/aem/status');
+          expAemApplyStatus(s);
+          if (!s.signingIn || Date.now() - started > 330000) clearInterval(expAem.signInTimer);
+        } catch (e) { clearInterval(expAem.signInTimer); }
+      }, 2000);
+    } catch (e) {
+      expAemSay('✗ Export tool offline. Start export_tool.py.', '#ff6b6b');
+    }
+  }
+
+  function expAemValidateFolder() {
+    var input = document.getElementById('expAemFolder');
+    var hint  = document.getElementById('expAemFolderHint');
+    var f = input.value.trim().replace(/\/$/, '');
+    var ok = !f || AEM_FOLDER_RES.some(function(rx) { return rx.test(f); });
+    input.classList.toggle('invalid', !ok);
+    hint.style.color = ok ? '#555' : '#ff9800';
+    hint.textContent = ok
+      ? 'Must already exist in AEM. Agree it with the Content team.'
+      : 'Use /content/dam/country/uk/… or /content/dam/teams/<team>/…, lower case, no spaces.';
+    return !!f && ok;
+  }
+
+  function expAemOnConfigChange() {
+    expAemCancelPlan();
+    expAemValidateFolder();
+    clearTimeout(expAem.saveTimer);
+    expAem.saveTimer = setTimeout(function() {
+      fetch(AEM_SERVER + '/save-aem-config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aem_folder: document.getElementById('expAemFolder').value.trim(),
+                               aem_author: document.getElementById('expAemEnv').value })
+      }).catch(function() {});
+    }, 600);
+  }
+
+  // From code.js at startup: this file's key (if Figma gives it) and the saved Figma token.
+  function expAemSetup(msg) {
+    expAem.fileKey    = msg.fileKey || '';
+    expAem.figmaToken = msg.figmaToken || '';
+    expAemRenderFigmaRows();
+  }
+
+  function expAemRenderFigmaRows() {
+    document.getElementById('expAemFigmaTokenRow').style.display   = expAem.figmaToken ? 'none' : 'flex';
+    document.getElementById('expAemFigmaTokenSaved').style.display = expAem.figmaToken ? '' : 'none';
+    var link = document.getElementById('expAemFileLink');
+    link.style.display = expAem.fileKey && !link.dataset.typed ? 'none' : '';
+  }
+
+  function expAemSaveFigmaToken() {
+    var input = document.getElementById('expAemFigmaToken');
+    var token = input.value.trim();
+    if (!token) return;
+    expAem.figmaToken = token;
+    input.value = '';
+    parent.postMessage({ pluginMessage: { type: 'save-figma-token', token: token } }, '*');
+    expAemRenderFigmaRows();
+  }
+
+  function expAemForgetFigmaToken() {
+    expAem.figmaToken = '';
+    parent.postMessage({ pluginMessage: { type: 'save-figma-token', token: '' } }, '*');
+    expAemCancelPlan();
+    expAemRenderFigmaRows();
+  }
+
+  function expAemOnFileLinkChange() {
+    var link = document.getElementById('expAemFileLink');
+    link.dataset.typed = '1';
+    var m = /figma\.com\/(?:file|design|proto|board|slides)\/([A-Za-z0-9]+)(?:\/[^\/?#]+)?(?:\/branch\/([A-Za-z0-9]+))?/.exec(link.value);
+    if (m) {
+      expAem.fileKey = m[2] || m[1];
+      parent.postMessage({ pluginMessage: { type: 'save-file-key', fileKey: expAem.fileKey } }, '*');
+    }
+    expAemCancelPlan();
+  }
+
+  function expAemCancelPlan() {
+    if (expAem.plan && expAem.plan.state === 'running') return; // keep following a push that's under way
+    clearInterval(expAem.pushTimer);
+    expAem.plan = null;
+    var box = document.getElementById('expAemPlan');
+    box.style.display = 'none';
+    box.innerHTML = '';
+    var btn = document.getElementById('expAemPushBtn');
+    btn.disabled = false;
+    btn.style.display = '';
+  }
+
+  async function expAemCheck() {
+    var folder = document.getElementById('expAemFolder').value.trim().replace(/\/$/, '');
+    var author = document.getElementById('expAemEnv').value;
+    var fileKey = expAem.fileKey || document.getElementById('expAemFileLink').value.trim();
+    if (!expAem.signedIn) { expAemSay('Sign in with your Adobe ID first.', '#ff9800'); return; }
+    if (!expAemValidateFolder()) { expAemSay('Enter a valid DAM folder.', '#ff9800'); return; }
+    if (!expAem.figmaToken) { expAemSay('Save your Figma access token first.', '#ff9800'); return; }
+    if (!fileKey) {
+      document.getElementById('expAemFileLink').style.display = '';
+      expAemSay('Paste this Figma file\'s link so Figma can render the frames.', '#ff9800');
+      return;
+    }
+    var items = expFiles.filter(function(f) { return expApproved.has(f.name); }).map(function(f) {
+      return { name: f.name,
+               nodeId: f._nodeId || expNodeByStem[expStem(f.name)] || '',
+               isVideo: expIsVideo(f) || expIsVideoPlaceholder(f) || expIsVideoPending(f) };
+    });
+    if (!items.length) { expAemSay('Approve files first (tick the checkboxes).', '#ff9800'); return; }
+
+    var btn = document.getElementById('expAemPushBtn');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    expAemSay('Asking Figma to render ' + items.length + ' frame(s) and checking the AEM folder…');
+    try {
+      var d = await expAemFetch('/aem/plan', { author: author, folder: folder, fileKey: fileKey,
+                                               figmaToken: expAem.figmaToken, items: items });
+      if (d.error) {
+        if (d.needsSignIn) expAemApplyStatus(d);
+        expAemSay('✗ ' + expEsc(d.error), '#ff6b6b');
+        return;
+      }
+      expAem.plan = d;
+      expAemRenderPlan();
+      var n = d.items.filter(function(i) { return i.action === 'import'; }).length;
+      expAemSay(n ? 'Nothing is in AEM yet. Check the list, then push.' : 'Nothing new to push.', n ? '#888' : '#ff9800');
+    } catch (e) {
+      expAemSay('✗ Export tool offline. Start export_tool.py.', '#ff6b6b');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Check approved for AEM';
+    }
+  }
+
+  var AEM_TAGS = { import: 'NEW', skip: 'SKIP', error: '✗', queued: 'WAIT', importing: '↑', done: '✓', failed: '✗' };
+
+  function expAemRenderPlan() {
+    var p = expAem.plan, box = document.getElementById('expAemPlan');
+    if (!p) return;
+    var running = p.state === 'running', finished = p.state === 'finished';
+    var n = p.items.filter(function(i) { return i.action === 'import'; }).length;
+    var head = '<div class="aem-plan-head' + (p.prod ? ' prod' : '') + '">' +
+      (p.prod ? '⚠ Production author (live site)<br>' : '') +
+      'Into <a href="' + expEsc(p.folderLink) + '" target="_blank">' + expEsc(p.folder) + '</a>' +
+      '<br>Imports stay on author. Content publishes.</div>';
+    var rows = p.items.map(function(i) {
+      var key = i.action === 'import' && i.state ? i.state : i.action;
+      var why = i.why ? '<div class="aem-prow-why">' + expEsc(i.why) + '</div>' : '';
+      var warn = i.warn && i.action !== 'error' ? '<div class="aem-prow-why warn">' + expEsc(i.warn) + '</div>' : '';
+      var name = i.link
+        ? '<a href="' + expEsc(i.link) + '" target="_blank" title="Open in AEM">' + expEsc(i.fileName) + '</a>'
+        : expEsc(i.fileName);
+      return '<div class="aem-prow"><div class="aem-prow-top"><span class="aem-tag ' + key + '">' + AEM_TAGS[key] + '</span>' +
+        '<span class="aem-prow-name" title="' + expEsc(i.path) + '">' + name + '</span></div>' + why + warn + '</div>';
+    }).join('');
+    var foot = '';
+    if (!running && !finished) {
+      foot = '<div class="aem-plan-foot">' +
+        (n ? '<button class="btn btn-primary btn-small" onclick="expAemPush()" style="flex:1;background:#1a3a2a;border-color:#4caf50;color:#4caf50">Push ' + n + ' to AEM</button>' : '') +
+        '<button class="btn btn-secondary btn-small" onclick="expAemCancelPlan();expAemSay(\'\')">Cancel</button></div>';
+    } else if (finished) {
+      foot = '<div class="aem-plan-foot"><button class="btn btn-secondary btn-small" style="flex:1" onclick="expAem.plan=null;expAemCancelPlan()">Done</button></div>';
+    }
+    box.innerHTML = head + '<div class="aem-plan-rows">' + rows + '</div>' + foot;
+    box.style.display = '';
+    document.getElementById('expAemPushBtn').style.display = running || !finished ? 'none' : '';
+  }
+
+  function expAemSyncBadges() {
+    (expAem.plan ? expAem.plan.items : []).forEach(function(i) {
+      if (i.action !== 'import') return;
+      expAemStatus[i.name] = i.state === 'done' ? 'ok' : i.state === 'failed' ? 'fail'
+        : (i.state === 'queued' || i.state === 'importing') ? 'uploading' : expAemStatus[i.name];
+    });
+    expRenderFileList();
+  }
+
+  async function expAemPush() {
+    if (!expAem.plan) return;
+    try {
+      var d = await expAemFetch('/aem/push', { planId: expAem.plan.planId });
+      if (d.error) {
+        if (d.needsSignIn) expAemApplyStatus(d);
+        expAemSay('✗ ' + expEsc(d.error), '#ff6b6b');
+        return;
+      }
+      expAem.plan = d;
+    } catch (e) {
+      expAemSay('✗ Export tool offline. Start export_tool.py.', '#ff6b6b');
+      return;
+    }
+    expAemRenderPlan();
+    expAemSyncBadges();
+    expAemSay('Importing into AEM… AEM downloads each frame from Figma.');
+    clearInterval(expAem.pushTimer);
+    expAem.pushTimer = setInterval(async function() {
+      try {
+        var s = await expAemFetch('/aem/push-status?planId=' + encodeURIComponent(expAem.plan.planId));
+        if (s.error) { clearInterval(expAem.pushTimer); expAemSay('✗ ' + expEsc(s.error), '#ff6b6b'); return; }
+        expAem.plan = s;
+        expAemRenderPlan();
+        expAemSyncBadges();
+        if (s.state === 'finished') {
+          clearInterval(expAem.pushTimer);
+          var tried = s.items.filter(function(i) { return i.state; });
+          var ok = tried.filter(function(i) { return i.state === 'done'; }).length;
+          var bad = tried.length - ok;
+          expAemSay((bad ? '⚠ ' : '✓ ') + ok + ' imported' + (bad ? ', ' + bad + ' failed' : '') +
+            '. <a href="' + expEsc(s.folderLink) + '" target="_blank">Open the folder in AEM</a>. Assets can take ~15 min to finish processing.',
+            bad ? '#ff9800' : '#4caf50');
+        }
+      } catch (e) { /* keep trying; the push carries on in the export tool */ }
+    }, 2000);
   }
 
   async function expBrowseFolder() {
@@ -2022,6 +2317,8 @@
 
     if (msg.type === 'status') { statusEl.textContent = msg.text; }
 
+    if (msg.type === 'aem-setup') { expAemSetup(msg); }
+
     if (msg.type === 'regenerate-done') {
       for (var i = 0; i < groups.length; i++) {
         if (rowFrameIds[i] === msg.rowFrameId) {
@@ -2058,6 +2355,7 @@
       expUpdateProgress();
     }
     if (msg.type === 'export-video-placeholder') {
+      if (msg.nodeId) expNodeByStem[expStem(msg.name)] = msg.nodeId;
       expSetBadge(msg.name, 'ei-pending', 'finding video…');
       expVideoPending.push(msg.name);
     }
@@ -2081,6 +2379,7 @@
       expScanDone++;
       expScanItemPromises.push(expHandleScanItem({ name: msg.name, pngBase64: msg.pngBase64,
                           assetType: msg.assetType, nodeId: msg.nodeId || '',
+                          scale: msg.scale || 1, rounded: !!msg.rounded,
                           videoHash: msg.videoHash || '',
                           index: expScanDone, total: expScanTotal }));
     }

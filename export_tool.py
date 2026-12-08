@@ -5,6 +5,8 @@ import base64
 import shutil
 import subprocess
 import tempfile
+import threading
+import traceback
 import webbrowser
 from pathlib import Path
 from threading import Timer
@@ -13,6 +15,8 @@ try:
     import requests as _requests_lib
 except ImportError:
     _requests_lib = None
+
+import aem_mcp
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 512 * 1024 * 1024  # 512 MB — needed for video uploads
@@ -28,6 +32,21 @@ def add_cors(response):
 def options_handler(p):
     return '', 204
 
+# Only the Figma plugin (its iframe has a null origin) and this tool's own page may call the server.
+# Without this, any web page open in the browser could read local files through /serve-file, or push
+# into AEM as whoever is signed in. Add origins with EXPORT_TOOL_ALLOWED_ORIGINS (comma-separated).
+PORT = int(os.environ.get("EXPORT_TOOL_PORT", "5050"))
+_ALLOWED_HOSTS   = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+_ALLOWED_ORIGINS = {"null", f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"} | {
+    o.strip() for o in os.environ.get("EXPORT_TOOL_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+
+@app.before_request
+def only_local_callers():
+    origin = request.headers.get("Origin")
+    if request.host not in _ALLOWED_HOSTS or (origin is not None and origin not in _ALLOWED_ORIGINS):
+        print(f"[blocked] {request.method} {request.path} from origin {origin!r}, host {request.host!r}")
+        return jsonify({"error": "This tool only answers the Figma plugin and its own page."}), 403
+
 CWEBP_PATH  = "/opt/homebrew/bin/cwebp"
 FFMPEG_PATH = "/opt/homebrew/bin/ffmpeg"
 FFPROBE_PATH= "/opt/homebrew/bin/ffprobe"
@@ -39,6 +58,10 @@ MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 # Temp dir for video preview clips — cleared on startup
 TEMP_DIR          = Path(tempfile.gettempdir()) / "webp_export_tool_previews"
 FIGMA_INCOMING_DIR = Path.home() / "Desktop" / "Figma Exports"
+# Which Figma frame each export came from (file stem → node id, export scale), so the AEM push can ask
+# Figma to render the same frame. Lives with the exports and is cleared with them.
+FIGMA_SOURCES_FILE = FIGMA_INCOMING_DIR / ".figma-sources.json"
+_figma_sources_lock = threading.Lock()
 shutil.rmtree(TEMP_DIR, ignore_errors=True)
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -71,6 +94,29 @@ video_links: dict = _cfg.get("video_links") or {}
 aem_config: dict = _cfg.get("aem_config") or {}
 # Figma nodeId → absolute source file path; persists forever (node IDs don't change)
 node_links: dict  = _cfg.get("node_links") or {}
+
+def _figma_sources() -> dict:
+    try:
+        data = json.loads(FIGMA_SOURCES_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _record_figma_source(file_name: str, data: dict):
+    node_id = data.get("nodeId")
+    if not isinstance(node_id, str) or not node_id or len(node_id) > 200:
+        return
+    try:
+        scale = float(data.get("scale") or 1)
+    except (TypeError, ValueError):
+        scale = 1
+    with _figma_sources_lock:
+        sources = _figma_sources()
+        sources[Path(file_name).stem] = {"nodeId": node_id, "scale": scale, "rounded": bool(data.get("rounded"))}
+        try:
+            FIGMA_SOURCES_FILE.write_text(json.dumps(sources, indent=1))
+        except Exception:
+            pass
 
 def quality_to_crf(q):
     """Map 0-100 quality to CRF 51-18 (lower CRF = better quality)."""
@@ -1593,6 +1639,7 @@ def receive_from_figma():
     safe_name = "".join(c for c in cell_name if c.isalnum() or c in "-_.")
     out_path  = FIGMA_INCOMING_DIR / (safe_name + ".png")
     out_path.write_bytes(png_bytes)
+    _record_figma_source(out_path.name, data)
 
     png_kb = max(1, round(len(png_bytes) / 1024))
     print(f"[receive-from-figma] {safe_name}.png  {png_kb}KB saved")
@@ -1686,6 +1733,7 @@ def receive_figma_asset():
         candidate = FIGMA_INCOMING_DIR / (f"{safe_stem}-{counter}{ext}")
         counter += 1
     candidate.write_bytes(raw_bytes)
+    _record_figma_source(candidate.name, data)
     print(f"[receive-figma-asset] {candidate.name}  {round(len(raw_bytes)/1024)}KB  ({file_type})")
     return jsonify({"name": candidate.name, "fullPath": str(candidate),
                     "origSizeBytes": len(raw_bytes), "fileType": file_type})
@@ -1720,7 +1768,7 @@ def save_aem_config():
     global aem_config
     data = request.json or {}
     # Only persist non-secret fields; credentials are never stored server-side
-    for key in ("aem_url", "aem_folder"):
+    for key in ("aem_url", "aem_folder", "aem_author"):
         if key in data:
             aem_config[key] = data[key]
     _save_config({"aem_config": aem_config})
@@ -1813,6 +1861,99 @@ def push_to_aem():
             results.append({"name": fname, "success": False, "error": str(e)})
 
     return jsonify({"results": results})
+
+
+# ---------------------------------------------------------------------------
+# AEM VIA THE AEM CONNECTOR (Adobe's AEM Content MCP server, Adobe ID sign-in)
+# Flow: sign in → check (plan: nothing is written) → the person confirms → push → poll status.
+# See aem_mcp.py for how it works and its guardrails.
+# ---------------------------------------------------------------------------
+
+def _aem_call(fn):
+    try:
+        return jsonify(fn())
+    except aem_mcp.NotSignedIn as e:
+        return jsonify({"error": str(e), "needsSignIn": True, **aem_mcp.status()})
+    except aem_mcp.PushError as e:
+        return jsonify({"error": str(e)})
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": f"Something went wrong in the export tool: {e}"})
+
+
+@app.route("/aem/status")
+def aem_status():
+    def run():
+        return {**aem_mcp.status(),
+                "environments": aem_mcp.known_environments(),
+                "defaultAuthor": aem_mcp.DEFAULT_AUTHOR,
+                "savedAuthor": aem_config.get("aem_author") or "",
+                "savedFolder": aem_config.get("aem_folder") or ""}
+    return _aem_call(run)
+
+
+@app.route("/aem/sign-in", methods=["POST"])
+def aem_sign_in():
+    return _aem_call(aem_mcp.start_sign_in)
+
+
+@app.route("/aem/sign-out", methods=["POST"])
+def aem_sign_out():
+    def run():
+        aem_mcp.sign_out()
+        return aem_mcp.status()
+    return _aem_call(run)
+
+
+@app.route("/aem/environments")
+def aem_environments():
+    return _aem_call(lambda: {"environments": aem_mcp.environments()})
+
+
+def _incoming_file(name: str):
+    """The export on disk for a file name from the plugin's list, or None. Never leaves the exports folder."""
+    if not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    p = FIGMA_INCOMING_DIR / name
+    return p if p.is_file() else None
+
+
+@app.route("/aem/plan", methods=["POST"])
+def aem_plan():
+    def run():
+        data    = request.json or {}
+        author  = (data.get("author") or "").strip()
+        folder  = (data.get("folder") or "").strip()
+        sources = _figma_sources()
+        items   = []
+        for it in data.get("items") or []:
+            name   = str(it.get("name") or "")
+            source = sources.get(Path(name).stem) or {}
+            local  = _incoming_file(name)
+            items.append({
+                "name": name,
+                # What the server recorded when the file arrived wins: the UI's map is only by name.
+                "nodeId": source.get("nodeId") or it.get("nodeId") or "",
+                "scale": source.get("scale") or it.get("scale") or 1,
+                "rounded": source.get("rounded", False),
+                "isVideo": bool(it.get("isVideo")),
+                "localPath": str(local) if local else None,
+            })
+        plan = aem_mcp.build_plan(author, folder, data.get("fileKey"), data.get("figmaToken"), items)
+        aem_config.update({"aem_author": plan["author"], "aem_folder": plan["folder"]})
+        _save_config({"aem_config": aem_config})
+        return plan
+    return _aem_call(run)
+
+
+@app.route("/aem/push", methods=["POST"])
+def aem_push():
+    return _aem_call(lambda: aem_mcp.start_push((request.json or {}).get("planId") or ""))
+
+
+@app.route("/aem/push-status")
+def aem_push_status():
+    return _aem_call(lambda: aem_mcp.get_plan(request.args.get("planId") or ""))
 
 
 # ---------------------------------------------------------------------------
@@ -2143,6 +2284,6 @@ if __name__ == "__main__":
         else:
             print(f"✗ {tool} NOT FOUND at {path} — install with: brew install {'webp' if tool=='cwebp' else 'ffmpeg'}")
 
-    port = 5050
-    print(f"\nMedia Export Tool → http://localhost:{port}\n")
-    app.run(host="0.0.0.0", port=port, debug=False)
+    print(f"\nMedia Export Tool → http://localhost:{PORT}\n")
+    # Loopback only: other machines on the network must not reach local files or the AEM sign-in.
+    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)

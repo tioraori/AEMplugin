@@ -1,0 +1,87 @@
+{
+  "presetName": "trim levels",
+  "description": "Verified AVP Render Studio Pro settings for trim-level batch renders (Audi, market GBR).",
+  "verifiedAgainst": {
+    "jobId": "c9e33b70-8e8b-417f-8ab4-5251701a7bc5",
+    "sampleCode": "ATG6ZQ3B",
+    "sampleModel": "SQ8 SUV Black Edition",
+    "date": "2026-10-20"
+  },
+  "market": "GBR",
+  "brand": "A",
+  "jobType": "images",
+  "jobSchemaVersion": "2.6.0",
+  "creditsPerAsset": 4000,
+  "customMetadata": {
+    "assetNameTemplate": "{JOBNAME}_images_{MODEL}_{CAM}",
+    "folderNameTemplate": "{JOBNAME}_images"
+  },
+  "assetDescriptionFields": [
+    "Model",
+    "Camera"
+  ],
+  "jobParameters": {
+    "fileOutput": {
+      "format": "png"
+    },
+    "postProcessingSteps": [],
+    "renderingData": {
+      "alpha": false,
+      "cameraIds": [
+        "MRV1"
+      ],
+      "captureMode": "REGULAR",
+      "imageWidth": 3840,
+      "imageHeight": 2160,
+      "oversampling": 2,
+      "transparentBackground": false
+    },
+    "stagingData": {
+      "animationStates": [
+        "Daylight"
+      ],
+      "environmentIds": [
+        "Champalimaud_Lissabon_2020"
+      ],
+      "objectVisibility": {
+        "hide": {
+          "carParts": []
+        },
+        "isolate": {
+          "carParts": []
+        }
+      },
+      "steeringAngle": 14,
+      "wheelMotionBlur": 0
+    }
+  },
+  "environmentFallback": {
+    "preferred": "model-specific",
+    "default": "Champalimaud_Lissabon_2020",
+    "note": "Only AU43x_Q5, AU59x_A6, AU41x_Q6_etron, AU33x_Q3, AU51x_A6_Etron have model-specific environments. Q8 family has none."
+  },
+  "postChangeChecks": [
+    "animationStates: Daylight resets to OFF when the PR string changes - re-enable and verify",
+    "steeringAngle: radio can read 'center' while slider holds 14 - select 'custom' to reconcile",
+    "car-state switch set varies by model (DoorRL/DoorRR absent on some) - do not assume a fixed list",
+    "re-verify cameras and resolution after any model change"
+  ],
+  "jobs": [],
+  "savedTemplate": {
+    "jobId": "c843f0f1-ffd4-42ad-a629-844aebdbfbde",
+    "name": "trim levels",
+    "status": "PARTIAL",
+    "savedAt": "2026-10-20",
+    "cloneUrl": "https://portal.avp.tech/index.html#/contentCreation/renderStudioPro/clone/c843f0f1-ffd4-42ad-a629-844aebdbfbde",
+    "note": "Saved AVP job used as the batch template. Job Name MUST be changed per trim - asset filenames derive from it."
+  },
+  "api": {
+    "base": "https://backend.rsp.avp.tech",
+    "createJob": "POST /jobs",
+    "getJob": "GET /jobs/{jobId}",
+    "previewCode": "POST /prstring/preview",
+    "configs": "GET /configs?brand=A",
+    "balance": "GET /credit-system/balance?entity=market-GBR&brand=A",
+    "authNote": "Requires Bearer token from the Cognito SSO session plus headers activemarket/activebrand/prmarket. Token is short-lived - do not store it."
+  }
+}

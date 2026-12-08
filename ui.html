@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { height: 100%; }
+
+  body {
+    height: 100%;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    background: #1a1a1a;
+    color: #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .top-section { flex-shrink: 0; padding: 16px 16px 0 16px; }
+
+  .footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    background: #1a1a1a;
+    border-top: 1px solid #252525;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  h1 { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 2px; }
+  .sub { font-size: 11px; color: #555; margin-bottom: 14px; }
+
+  .btn {
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-primary   { background: #7c6ff7; color: #fff; }
+  .btn-secondary { background: #2a2a2a; color: #bbb; border: 1px solid #3a3a3a; }
+  .btn-small     { padding: 4px 10px; font-size: 11px; }
+
+  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; align-items: center; }
+
+  .scroll-area {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 16px 12px 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+    align-content: start;
+  }
+
+  /* ── Group card ────────────────────────────── */
+  .group-card {
+    background: #222;
+    border: 1px solid #2e2e2e;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: row;
+    height: 72px;
+    cursor: grab;
+    transition: border-color 0.15s, opacity 0.15s;
+  }
+  .group-card.dragging { opacity: 0.4; cursor: grabbing; }
+  .group-card.drag-over {
+    border-color: #7c6ff7;
+    background: #2a2540;
+    box-shadow: 0 0 0 2px #7c6ff740;
+  }
+
+  .group-thumb-strip {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+    width: 160px;
+    gap: 2px;
+    background: #111;
+  }
+
+  .thumb-slot {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background: #1a1a1a;
+  }
+  .thumb-slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-slot .ratio-badge {
+    position: absolute;
+    bottom: 2px; left: 2px;
+    background: rgba(0,0,0,0.75);
+    color: #ccc; font-size: 8px;
+    padding: 1px 3px; border-radius: 2px; line-height: 1.2;
+  }
+  .thumb-slot.empty-slot { display: flex; align-items: center; justify-content: center; color: #2e2e2e; font-size: 8px; }
+
+  .group-body {
+    flex: 1; padding: 6px 8px;
+    display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
+  }
+
+  .group-top-row { display: flex; align-items: center; gap: 5px; justify-content: space-between; }
+
+  .group-index {
+    background: #2e2e2e; color: #888;
+    font-size: 9px; font-weight: 600;
+    border-radius: 3px; padding: 1px 5px; flex-shrink: 0;
+  }
+
+  .ratio-chips { display: flex; gap: 3px; flex-wrap: nowrap; overflow: hidden; flex: 1; }
+
+  .btn-remove {
+    background: none; border: none; color: #444;
+    cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; flex-shrink: 0;
+  }
+  .btn-remove:hover { color: #e05a5a; }
+
+  .btn-regen {
+    background: none; border: none; color: #444;
+    cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; flex-shrink: 0;
+  }
+  .btn-regen:hover:not(:disabled) { color: #7c6ff7; }
+  .btn-regen:disabled { opacity: 0.2; cursor: not-allowed; }
+
+  .btn-locate {
+    background: none; border: none; color: #444;
+    cursor: pointer; font-size: 12px; line-height: 1; padding: 0 2px; flex-shrink: 0;
+  }
+  .btn-locate:hover { color: #5ab0ff; }
+
+  .frame-count {
+    font-size: 11px; color: #444; white-space: nowrap; flex-shrink: 0; font-family: monospace;
+  }
+
+  .ratio-chip { font-size: 8px; padding: 1px 5px; border-radius: 2px; font-weight: 600; white-space: nowrap; }
+  .rc-16-9  { background: #1a3a5c; color: #5ab0ff; }
+  .rc-4-3   { background: #2a3a1a; color: #8adf5a; }
+  .rc-1-1   { background: #3d2a1a; color: #ffb05a; }
+  .rc-8-9   { background: #2a1a3a; color: #c05aff; }
+  .rc-9-16  { background: #3a1a3a; color: #e05aff; }
+  .rc-PT-XL, .rc-PT-M, .rc-PT-S, .rc-PT-XS { background: #1a3a3a; color: #5affee; }
+  .rc-unknown { background: #2e2e2e; color: #888; }
+
+  .group-name-row { display: flex; gap: 4px; align-items: center; }
+
+  .section-input {
+    flex: 1; min-width: 0;
+    background: #111; border: 1px solid #333; border-radius: 4px;
+    color: #fff; padding: 3px 6px; font-size: 11px; outline: none;
+  }
+  .section-input:focus { border-color: #7c6ff7; }
+  .section-input::placeholder { color: #3a3a3a; }
+
+  .field-input {
+    width: 100%; background: #111; border: 1px solid #333; border-radius: 4px;
+    color: #fff; padding: 3px 5px; font-size: 11px; outline: none; text-align: center;
+  }
+  .field-input:focus { border-color: #7c6ff7; }
+  .field-input::placeholder { color: #3a3a3a; }
+
+  .suggestions { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+  .suggestions::-webkit-scrollbar { display: none; }
+
+  .chip {
+    background: #2a2a2a; border: 1px solid #2e2e2e; border-radius: 8px;
+    padding: 2px 7px; font-size: 9px; color: #666; cursor: pointer;
+    white-space: nowrap; flex-shrink: 0;
+    transition: background 0.1s, color 0.1s, border-color 0.1s;
+  }
+  .chip:hover  { background: #333; color: #ccc; }
+  .chip.active { background: #7c6ff7; color: #fff; border-color: #7c6ff7; }
+
+  .detected-names { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; margin-bottom: 2px; }
+  .detected-names::-webkit-scrollbar { display: none; }
+  .chip-detected {
+    background: #1a2a1a; border: 1px solid #2a4a2a; border-radius: 8px;
+    padding: 2px 7px; font-size: 9px; color: #6adf6a; cursor: pointer;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .chip-detected:hover { background: #243524; color: #9eff9e; }
+
+
+  .status { flex: 1; font-size: 11px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .empty {
+    text-align: center; color: #3a3a3a;
+    padding: 48px 0; font-size: 11px; line-height: 2; grid-column: 1 / -1;
+  }
+
+  /* ── Global fields ─────────────────────────── */
+  .global-fields {
+    background: #1f1f1f; border: 1px solid #2e2e2e; border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .field-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .field { flex: 1; }
+  .field-label {
+    display: block; font-size: 10px; color: #666; margin-bottom: 3px;
+    text-transform: uppercase; letter-spacing: 0.4px;
+  }
+  .global-fields .field-input { text-align: left; padding: 5px 8px; }
+
+  .name-preview {
+    font-size: 10px; color: #555; font-family: monospace;
+    background: #111; border-radius: 4px; padding: 4px 8px; word-break: break-all;
+  }
+  .name-preview span { color: #7c6ff7; }
+
+  .bulk-bar {
+    display: none; align-items: center; gap: 6px;
+    background: #1f1f1f; border: 1px solid #2e2e2e; border-radius: 6px;
+    padding: 6px 10px; margin-bottom: 10px;
+  }
+  .bulk-bar.visible { display: flex; }
+
+  .bulk-count { font-size: 10px; color: #666; white-space: nowrap; flex-shrink: 0; }
+
+  .bulk-input {
+    flex: 1; min-width: 0;
+    background: #111; border: 1px solid #333; border-radius: 4px;
+    color: #fff; padding: 4px 7px; font-size: 11px; outline: none;
+  }
+  .bulk-input:focus { border-color: #7c6ff7; }
+  .bulk-input::placeholder { color: #3a3a3a; }
+
+  .card-checkbox { width: 13px; height: 13px; cursor: pointer; accent-color: #7c6ff7; flex-shrink: 0; }
+
+  .select-all-row {
+    display: none; align-items: center; gap: 6px;
+    padding: 0 0 8px 0; grid-column: 1 / -1;
+    font-size: 10px; color: #555; cursor: pointer;
+  }
+  .select-all-row.visible { display: flex; }
+  .select-all-row:hover { color: #aaa; }
+
+  /* ── Tab bar ────────────────────────────────────────────── */
+  .tab-bar { display:flex; background:#111; border-bottom:1px solid #252525; flex-shrink:0; }
+  .tab-btn { flex:1; padding:9px 8px; background:none; border:none; color:#555; font-size:11px; font-weight:500; cursor:pointer; border-bottom:2px solid transparent; transition:color 0.15s,border-color 0.15s; }
+  .tab-btn:hover { color:#bbb; }
+  .tab-btn.active { color:#7c6ff7; border-bottom-color:#7c6ff7; }
+
+  /* ── Export panel — 3-column layout ─────────────────────── */
+  #panel-export { flex:1; display:none; flex-direction:row; overflow:hidden; min-height:0; }
+
+  /* Left column: file list */
+  .exp-col-left { width:200px; flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid #252525; overflow:hidden; background:#1a1a1a; }
+  .exp-srv-bar { display:flex; align-items:center; gap:6px; padding:6px 10px; background:#1f1f1f; border-bottom:1px solid #252525; flex-shrink:0; }
+  .exp-srv-dot { font-size:10px; }
+  .exp-srv-dot.ok { color:#4caf50; }
+  .exp-srv-dot.err { color:#ff6b6b; }
+  .exp-srv-dot.spin { color:#888; animation:expPulse 1s ease-in-out infinite; }
+  @keyframes expPulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .exp-srv-text { flex:1; font-size:9px; color:#555; font-family:monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .exp-file-list { flex:1; overflow-y:auto; }
+  .exp-file-item { display:flex; align-items:center; gap:6px; padding:6px 10px; cursor:pointer; border-left:2px solid transparent; }
+  .exp-file-item:hover { background:#222; }
+  .exp-file-item.active { background:#1c1c2e; border-left-color:#7c6ff7; }
+  .efi-thumb { width:30px; height:30px; object-fit:cover; border-radius:3px; background:#111; flex-shrink:0; }
+  .efi-name { flex:1; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#bbb; }
+  .efi-size { font-size:9px; color:#444; font-family:monospace; white-space:nowrap; }
+  .efi-aem { font-size:9px; border-radius:2px; padding:1px 3px; flex-shrink:0; }
+  .efi-aem.ok { color:#4caf50; }
+  .efi-aem.fail { color:#ff6b6b; }
+  .efi-aem.uploading { color:#888; animation:expPulse 1s ease-in-out infinite; }
+  .efi-chk { width:14px; height:14px; cursor:pointer; accent-color:#7c6ff7; flex-shrink:0; }
+  .exp-col-left-foot { padding:8px 10px; border-top:1px solid #252525; flex-shrink:0; }
+
+  /* Center column: comparison stage */
+  .exp-col-center { flex:1; display:flex; flex-direction:column; overflow:hidden; min-width:0; background:#111; }
+  .exp-stage-top { display:flex; align-items:center; gap:6px; padding:8px 12px; background:#1a1a1a; border-bottom:1px solid #252525; flex-shrink:0; }
+  .exp-compare { flex:1; position:relative; overflow:hidden; background:#0d0d0d; cursor:ew-resize; user-select:none; }
+  .exp-cmp-orig,.exp-cmp-comp { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+  .exp-cmp-orig { z-index:1; }
+  .exp-cmp-comp { z-index:2; clip-path:inset(0 50% 0 0); }
+  .exp-cmp-divl { position:absolute; top:0; bottom:0; left:50%; width:2px; background:rgba(255,255,255,0.85); z-index:10; pointer-events:none; }
+  .exp-cmp-divl::after { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:26px; height:26px; background:white; border-radius:50%; box-shadow:0 2px 8px rgba(0,0,0,0.6); }
+  .exp-cmp-lbl { position:absolute; bottom:10px; font-size:10px; font-family:monospace; background:rgba(0,0,0,0.65); color:#aaa; padding:2px 7px; border-radius:3px; z-index:5; pointer-events:none; letter-spacing:0.03em; }
+  .exp-cmp-lbl-l { left:10px; }
+  .exp-cmp-lbl-r { right:10px; }
+  .exp-cmp-saving { position:absolute; top:10px; right:10px; z-index:6; background:rgba(0,0,0,0.8); font-size:12px; font-family:monospace; padding:3px 8px; border-radius:4px; color:#4caf50; pointer-events:none; font-weight:500; }
+  .exp-cmp-saving.warn { color:#ff9800; }
+  .exp-cmp-loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:13px; color:#333; z-index:7; background:#0d0d0d; pointer-events:none; }
+  .exp-stage-bottom { display:flex; justify-content:space-between; padding:6px 14px; background:#1a1a1a; border-top:1px solid #252525; flex-shrink:0; font-size:11px; color:#555; font-family:monospace; }
+
+  /* Right column: settings */
+  .exp-col-right { width:220px; flex-shrink:0; display:flex; flex-direction:column; border-left:1px solid #252525; background:#1a1a1a; overflow:hidden; }
+  .exp-settings-body { flex:1; overflow-y:auto; padding:14px 14px 8px; display:flex; flex-direction:column; gap:14px; }
+  .exp-setting-group h3 { font-size:10px; font-weight:500; color:#555; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:7px; }
+  .exp-sl-row { display:flex; align-items:center; gap:8px; }
+  .exp-sl-row input[type=range] { flex:1; -webkit-appearance:none; height:3px; background:#333; border-radius:2px; outline:none; cursor:pointer; }
+  .exp-sl-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; background:#7c6ff7; border-radius:50%; cursor:pointer; }
+  .exp-sl-val { font-size:11px; color:#ccc; font-family:monospace; width:22px; text-align:right; flex-shrink:0; }
+  .exp-col-right-foot { padding:10px 14px; border-top:1px solid #252525; flex-shrink:0; display:flex; flex-direction:column; gap:7px; }
+  .exp-save-path-row { display:flex; align-items:center; gap:5px; }
+  .aem-section { border-top:1px solid #252525; padding:10px 14px; flex-shrink:0; }
+  .aem-input { width:100%; background:#111; border:1px solid #2a2a2a; border-radius:3px; color:#ccc; font-size:10px; padding:4px 7px; box-sizing:border-box; }
+  .aem-input::placeholder { color:#444; }
+  .aem-input:focus { outline:none; border-color:#7c6ff7; }
+  .aem-status { font-size:9px; color:#555; word-break:break-word; min-height:12px; }
+
+  /* Legacy (unused but kept for safety) */
+  .exp-size-row { display:flex; justify-content:space-between; font-size:10px; color:#555; font-family:monospace; }
+  .exp-sliders { display:flex; flex-direction:column; gap:5px; }
+  .exp-sl-lbl { font-size:10px; color:#666; width:44px; flex-shrink:0; }
+  .exp-foot { display:flex; align-items:center; gap:6px; padding:8px 12px; border-top:1px solid #252525; flex-shrink:0; }
+
+  /* Fit under KB */
+  .exp-fit-row { display:flex; align-items:center; gap:5px; }
+  .exp-fit-lbl { font-size:10px; color:#666; }
+  .exp-fit-kb { width:52px; background:#1f1f1f; border:1px solid #333; border-radius:3px; color:#ccc; padding:2px 5px; font-size:10px; }
+  .exp-fit-kb:disabled { opacity:0.4; }
+
+  /* ── Format selector ──────────────────────────────────────── */
+  .exp-fmt-row { display:flex; gap:5px; }
+  .exp-fmt-btn { flex:1; padding:6px 4px; font-size:11px; background:#222; border:1px solid #333; border-radius:4px; color:#555; cursor:pointer; transition:background 0.1s,color 0.1s,border-color 0.1s; }
+  .exp-fmt-btn.active { background:#1a1a3e; border-color:#7c6ff7; color:#7c6ff7; }
+  .exp-fmt-btn:disabled { opacity:0.35; cursor:default; }
+
+  /* ── Export overlay ──────────────────────────── */
+  #export-overlay {
+    position: fixed; inset: 0; background: #1a1a1a; z-index: 50;
+    display: none; flex-direction: column; padding: 12px 16px; gap: 8px; overflow-y: auto;
+  }
+  #export-overlay.open { display: flex; }
+  .exp-hdr { font-size: 12px; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .exp-track { flex: 1; height: 3px; background: #2a2a2a; border-radius: 2px; }
+  .exp-fill  { height: 100%; background: #7c6ff7; border-radius: 2px; transition: width 0.3s; }
+  .exp-label { font-size: 10px; color: #666; white-space: nowrap; font-family: monospace; }
+  .exp-item  { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #222; }
+  .exp-item .ei-name  { flex: 1; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #bbb; }
+  .exp-item .ei-badge { font-size: 9px; padding: 1px 5px; border-radius: 2px; white-space: nowrap; flex-shrink: 0; }
+  .ei-pending  { background: #2a2a2a; color: #666; }
+  .ei-sending  { background: #1a3a5c; color: #5ab0ff; }
+  .ei-done     { background: #1a3a1a; color: #4caf50; }
+  .ei-error    { background: #3a0000; color: #ff6b6b; }
+  .exp-summary { font-size: 11px; color: #4caf50; padding: 4px 0; }
+</style>
+</head>
+<body>
+
+<div class="tab-bar">
+  <button class="tab-btn active" id="tab-formatter" onclick="switchTab('formatter')">Formatter</button>
+  <button class="tab-btn" id="tab-export" onclick="switchTab('export')">Export</button>
+</div>
+
+<div class="top-section">
+<h1>Breakpoint Formatter</h1>
+<p class="sub">Select images → Scan → Name sections → Generate</p>
+
+<div class="global-fields">
+  <div class="field-row">
+    <div class="field">
+      <label class="field-label">Model</label>
+      <input class="field-input" id="modelInput" type="text" placeholder="e.g. Q4-SUV-e-tron" />
+    </div>
+    <div class="field">
+      <label class="field-label">Page</label>
+      <input class="field-input" id="pageInput" type="text" placeholder="e.g. Design-and-Specification" />
+    </div>
+  </div>
+
+  <div class="name-preview" id="namePreview">—</div>
+</div>
+
+<div class="toolbar">
+  <button class="btn btn-primary" id="scanBtn">Scan Selection</button>
+  <button class="btn btn-secondary btn-small" id="addToScanBtn" style="display:none" title="Add current selection to existing groups without replacing them">+ Add to Scan</button>
+  <button class="btn btn-secondary btn-small" id="clearBtn" style="display:none">Clear</button>
+</div>
+
+<div class="bulk-bar" id="bulkBar">
+  <span class="bulk-count" id="bulkCount">0 selected</span>
+  <input class="bulk-input" id="bulkInput" type="text" placeholder="Section name…" />
+  <button class="btn btn-secondary btn-small" id="bulkApplyBtn">Apply</button>
+  <button class="btn btn-secondary btn-small" id="bulkMergeBtn" title="Merge selected groups into one row">Merge</button>
+</div>
+</div>
+
+<div class="scroll-area" id="groupList">
+  <div class="empty">Select image containers on the canvas<br>and click <strong>Scan Selection</strong>.</div>
+</div>
+
+<div class="footer">
+  <div class="status" id="status"></div>
+  <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#888;cursor:pointer;flex-shrink:0">
+    <input type="checkbox" id="retinaToggle" style="accent-color:#7c6ff7;cursor:pointer" />
+    2×
+  </label>
+  <button class="btn btn-secondary btn-small" id="closeBtn">Close</button>
+  <button class="btn btn-secondary btn-small" id="exportBtn" style="display:none" onclick="startExport()" title="Convert &amp; send all breakpoint assets to the local Export Tool">Send to Tool ↗</button>
+  <span class="frame-count" id="frameCount" style="display:none"></span>
+  <button class="btn btn-primary" id="generateBtn" disabled>Generate</button>
+</div>
+
+<div id="ping-row" style="padding:4px 0 0 0;display:flex;align-items:center;gap:6px;">
+  <button class="btn btn-secondary btn-small" onclick="pingServer()" style="flex-shrink:0">Test server</button>
+  <span id="ping-result" style="font-size:10px;color:#555;font-family:monospace"></span>
+</div>
+
+<!-- Export progress overlay -->
+<div id="export-overlay">
+  <div class="exp-hdr">
+    Sending to Export Tool
+    <div class="exp-track"><div class="exp-fill" id="expFill" style="width:0%"></div></div>
+    <span class="exp-label" id="expLabel">0 / 0</span>
+  </div>
+  <div id="expItems"></div>
+  <div class="exp-summary" id="expSummary" style="display:none"></div>
+  <button class="btn btn-secondary btn-small" id="expDoneBtn" style="display:none;width:100%;margin-top:6px">Review in Export tab →</button>
+</div>
+
+<!-- Export tab panel — 3-column layout -->
+<div id="panel-export">
+
+  <!-- ── LEFT: file list ──────────────────────────────────── -->
+  <div class="exp-col-left">
+    <div class="exp-srv-bar">
+      <span class="exp-srv-dot spin" id="expDot">●</span>
+      <span class="exp-srv-text" id="expSrvText">Checking…</span>
+      <button class="btn btn-secondary btn-small" onclick="expRefresh()" title="Refresh">↺</button>
+    </div>
+    <div style="padding:6px 8px;border-bottom:1px solid #252525;flex-shrink:0">
+      <div style="display:flex;gap:4px;margin-bottom:4px">
+        <input id="expModelInput" type="text" placeholder="Model" title="Model name (e.g. Q4-e-tron)"
+          style="flex:1;min-width:0;background:#1a1a1a;border:1px solid #333;border-radius:3px;color:#ccc;font-size:10px;padding:3px 6px"
+          oninput="modelInput.value=this.value;updatePreview();savePrefs()" />
+        <input id="expPageInput" type="text" placeholder="Page" title="Page name (e.g. Homepage)"
+          style="flex:1;min-width:0;background:#1a1a1a;border:1px solid #333;border-radius:3px;color:#ccc;font-size:10px;padding:3px 6px"
+          oninput="pageInput.value=this.value;updatePreview();savePrefs()" />
+      </div>
+      <button class="btn btn-secondary btn-small" onclick="expScanFromFigma()" id="expScanFigmaBtn" style="width:100%" title="Export image assets from the selected Figma frame">↓ From Figma selection</button>
+      <div id="expScanProgress" style="font-size:10px;color:#666;padding-top:4px;display:none;text-align:center">Scanning…</div>
+    </div>
+    <div class="exp-file-list" id="expFileList">
+      <div style="padding:12px;font-size:11px;color:#444">Select a frame in Figma and click "From Figma selection", or send files from the Formatter tab.</div>
+    </div>
+    <div class="exp-col-left-foot">
+      <button class="btn btn-secondary btn-small" onclick="expApproveAll()" id="expApproveAllBtn" style="width:100%">Approve All</button>
+    </div>
+  </div>
+
+  <!-- ── CENTER: comparison stage ────────────────────────── -->
+  <div class="exp-col-center">
+    <!-- Format selector bar -->
+    <div class="exp-stage-top">
+      <div class="exp-fmt-row" style="margin:0;flex:1">
+        <button class="exp-fmt-btn active" data-fmt="webp" onclick="expSetFormat('webp')">WebP</button>
+        <button class="exp-fmt-btn" data-fmt="jpeg" onclick="expSetFormat('jpeg')">JPEG</button>
+        <button class="exp-fmt-btn" data-fmt="avif" onclick="expSetFormat('avif')">AVIF</button>
+      </div>
+    </div>
+    <!-- Comparison slider — fills all remaining center space -->
+    <div class="exp-compare" id="expCompare">
+      <img class="exp-cmp-orig" id="expCmpOrig" alt="" />
+      <video class="exp-cmp-orig" id="expCmpOrigVid" autoplay muted loop playsinline style="display:none"></video>
+      <img class="exp-cmp-comp" id="expCmpComp" alt="" />
+      <video class="exp-cmp-comp" id="expCmpCompVid" autoplay muted loop playsinline style="display:none"></video>
+      <div class="exp-cmp-divl" id="expCmpDivl"></div>
+      <span class="exp-cmp-lbl exp-cmp-lbl-l">Original</span>
+      <span class="exp-cmp-lbl exp-cmp-lbl-r" id="expCmpFmtLbl">WebP</span>
+      <span class="exp-cmp-saving" id="expSaveBadge">…</span>
+      <div class="exp-cmp-loading" id="expCmpLoading">Select a file</div>
+    </div>
+    <!-- Size bar -->
+    <div class="exp-stage-bottom">
+      <span id="expOrigSize">Original: —</span>
+      <span id="expCompSize">—</span>
+    </div>
+  </div>
+
+  <!-- ── RIGHT: settings + export ────────────────────────── -->
+  <div class="exp-col-right">
+    <div class="exp-settings-body">
+
+      <!-- Format labels (mirror of center selector) -->
+      <div class="exp-setting-group">
+        <h3>File size</h3>
+        <div class="exp-fit-row">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;flex-shrink:0">
+            <input type="checkbox" id="expFitToggle" style="accent-color:#7c6ff7" onchange="expOnFitChange()">
+            <span class="exp-fit-lbl">Fit under</span>
+          </label>
+          <input type="number" id="expFitKb" class="exp-fit-kb" value="150" min="10" max="9999" disabled>
+          <span class="exp-fit-lbl">KB</span>
+        </div>
+      </div>
+
+      <div class="exp-setting-group">
+        <h3>Quality</h3>
+        <div class="exp-sl-row">
+          <input type="range" id="expQuality" min="0" max="100" value="80"
+                 oninput="document.getElementById('expQualVal').textContent=this.value"
+                 onchange="expOnSettingsChange()">
+          <span class="exp-sl-val" id="expQualVal">80</span>
+        </div>
+      </div>
+
+      <div class="exp-setting-group" id="expEffortRow">
+        <h3>Effort</h3>
+        <div class="exp-sl-row">
+          <input type="range" id="expEffort" min="0" max="6" value="4"
+                 oninput="document.getElementById('expEffortVal').textContent=this.value"
+                 onchange="expOnSettingsChange()">
+          <span class="exp-sl-val" id="expEffortVal">4</span>
+        </div>
+      </div>
+
+      <div class="exp-setting-group" id="expLosslessRow">
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:11px;color:#777">
+          <input type="checkbox" id="expLossless" style="accent-color:#7c6ff7" onchange="expOnSettingsChange()">
+          Lossless
+        </label>
+      </div>
+
+    </div>
+
+    <!-- AEM section -->
+    <div class="aem-section">
+      <div style="font-size:10px;font-weight:600;color:#7c6ff7;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:8px">AEM</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <input id="expAemFolder" class="aem-input" type="text" placeholder="DAM folder e.g. /content/dam/brand"
+               oninput="expSaveAemConfig()" />
+        <input id="expAemUser" class="aem-input" type="text" placeholder="Username" />
+        <input id="expAemPass" class="aem-input" type="password" placeholder="Password" />
+        <button class="btn btn-primary btn-small" id="expAemPushBtn" onclick="expPushToAem()" style="width:100%;background:#1a3a2a;border-color:#4caf50;color:#4caf50;padding:7px">
+          ↑ Push approved to AEM
+        </button>
+        <div id="expAemStatus" class="aem-status"></div>
+      </div>
+    </div>
+
+    <!-- Export footer -->
+    <div class="exp-col-right-foot">
+      <span id="expVideoFolderPath" style="display:none"></span>
+      <span id="expVideoFolderLabel" style="display:none"></span>
+      <div class="exp-save-path-row">
+        <span style="font-size:10px;color:#555;flex-shrink:0">Save to</span>
+        <span id="expSavePath" style="flex:1;font-size:10px;color:#666;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;margin:0 5px">not set</span>
+        <button class="btn btn-secondary btn-small" onclick="expBrowseFolder()">…</button>
+      </div>
+      <button class="btn btn-primary btn-small" onclick="expExport()" id="expExportBtn" style="width:100%;padding:8px">Export ↓</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  var groups = [];
+  var rowFrameIds = {};
+  var storedUsedRatios = [];
+  var SUGGESTIONS = ['Hero', 'Parallax-Teaser', 'Carousel', 'Editorial-Media', 'Basic-Teaser', 'Editorial-Teaser', 'Content-Tile'];
+  var RATIO_ORDER = ['1:1', '4:3', '16:9', '8:9', '9:16'];
+
+  var scanBtn      = document.getElementById('scanBtn');
+  var generateBtn  = document.getElementById('generateBtn');
+  var closeBtn     = document.getElementById('closeBtn');
+  var clearBtn     = document.getElementById('clearBtn');
+  var addToScanBtn = document.getElementById('addToScanBtn');
+  var groupList    = document.getElementById('groupList');
+  var statusEl     = document.getElementById('status');
+  var modelInput   = document.getElementById('modelInput');
+  var pageInput    = document.getElementById('pageInput');
+  var namePreview  = document.getElementById('namePreview');
+
+  function ratioToName(r) { return r.replace(/:/g, '-'); }
+  function allRatios() { return RATIO_ORDER; }
+
+  function updatePreview() {
+    var component = groups[0] ? (groups[0].sectionName || 'Component') : 'Component';
+    namePreview.innerHTML =
+      '<span>' + (modelInput.value.trim() || '<em>Model</em>') + '</span>-' +
+      '<span>' + (pageInput.value.trim()  || '<em>Page</em>')  + '</span>-' +
+      '<span>' + component + '</span>-' +
+      '<span>16-9</span>-<span>1</span>';
+  }
+
+  function savePrefs() {
+    parent.postMessage({ pluginMessage: { type: 'save-prefs', model: modelInput.value.trim(), page: pageInput.value.trim() } }, '*');
+  }
+
+  modelInput.addEventListener('input', function() { updatePreview(); savePrefs(); });
+  pageInput.addEventListener('input',  function() { updatePreview(); savePrefs(); });
+
+  // ── Group card rendering ─────────────────────────────────────────────────
+  function ratioClass(r) {
+    var map = { '16:9': 'rc-16-9', '4:3': 'rc-4-3', '1:1': 'rc-1-1', '8:9': 'rc-8-9', '9:16': 'rc-9-16',
+                'PT-XL': 'rc-PT-XL', 'PT-M': 'rc-PT-M', 'PT-S': 'rc-PT-S', 'PT-XS': 'rc-PT-XS' };
+    return map[r] || 'rc-unknown';
+  }
+
+  function renderGroups() {
+    if (groups.length === 0) {
+      groupList.innerHTML = '<div class="empty">No image groups detected.</div>';
+      generateBtn.disabled = true;
+      document.getElementById('exportBtn').style.display = 'none';
+      document.getElementById('bulkBar').classList.remove('visible');
+      clearBtn.style.display = 'none';
+      addToScanBtn.style.display = 'none';
+      return;
+    }
+
+    document.getElementById('bulkBar').classList.add('visible');
+    clearBtn.style.display = 'inline-block';
+    addToScanBtn.style.display = 'inline-block';
+    generateBtn.disabled = false;
+    document.getElementById('exportBtn').style.display = '';
+
+    var ratioDisplay = RATIO_ORDER;
+
+    groupList.innerHTML = '<div class="select-all-row visible" id="selectAllRow" onclick="toggleSelectAll()">' +
+      '<input type="checkbox" class="card-checkbox" id="chkAll" onclick="event.stopPropagation();toggleSelectAll()" />' +
+      '<span>Select all</span></div>' +
+      groups.map(function(g, i) {
+
+      var thumbStrip = ratioDisplay.map(function(ratio) {
+        var match = g.items.find(function(item) { return item.ratio === ratio; });
+        if (match && g.thumbnail) {
+          return '<div class="thumb-slot">' +
+            '<img src="' + g.thumbnail + '" alt="' + ratio + '" />' +
+            '<span class="ratio-badge">' + ratio + '</span>' +
+          '</div>';
+        }
+        if (match) return '<div class="thumb-slot empty-slot"><span>' + ratio + '</span></div>';
+        return ''; // skip ratios not present in any item in this group's display
+      }).filter(Boolean).slice(0, 5).join(''); // cap at 5 slots in the preview strip
+
+      var chips = g.items.map(function(item) {
+        return '<span class="ratio-chip ' + ratioClass(item.ratio) + '">' + item.ratio + '</span>';
+      }).join('');
+
+      var suggChips = SUGGESTIONS.map(function(s) {
+        var active = g.sectionName === s ? ' active' : '';
+        return '<span class="chip' + active + '" data-val="' + s + '" onclick="selectChip(' + i + ',\'' + s + '\')">' + s + '</span>';
+      }).join('');
+
+      var detectedNames = (g.autoNames || []).filter(function(n) { return n; });
+      var detectedRow = detectedNames.length > 1
+        ? '<div class="detected-names">' +
+            detectedNames.map(function(n) {
+              return '<span class="chip-detected" onclick="selectDetected(' + i + ',\'' + n.replace(/'/g, "\\'") + '\')">' + n + '</span>';
+            }).join('') +
+          '</div>'
+        : '';
+
+      return '<div class="group-card" id="group-' + i + '" draggable="true"' +
+        ' ondragstart="onDragStart(event,' + i + ')"' +
+        ' ondragover="onDragOver(event,' + i + ')"' +
+        ' ondragleave="onDragLeave(event,' + i + ')"' +
+        ' ondrop="onDrop(event,' + i + ')"' +
+        ' ondragend="onDragEnd(event,' + i + ')">' +
+        '<div class="group-thumb-strip">' + thumbStrip + '</div>' +
+        '<div class="group-body">' +
+          '<div class="group-top-row">' +
+            '<input type="checkbox" class="card-checkbox" id="chk-' + i + '" onchange="onCheckChange()" />' +
+            '<span class="group-index">#' + (i + 1) + '</span>' +
+            '<div class="ratio-chips">' + chips + '</div>' +
+            '<button class="btn-locate" onclick="locateGroup(' + i + ')" title="Select on canvas">◎</button>' +
+            '<button class="btn-regen" id="regen-' + i + '" onclick="regenGroup(' + i + ')" title="Regenerate" disabled>↺</button>' +
+            '<button class="btn-remove" onclick="removeGroup(' + i + ')" title="Remove">✕</button>' +
+          '</div>' +
+          detectedRow +
+          '<div class="group-name-row">' +
+            '<input class="section-input" type="text" placeholder="e.g. Carousel" ' +
+                   'data-index="' + i + '" value="' + (g.sectionName || '') + '" />' +
+          '</div>' +
+          '<div class="suggestions">' + suggChips + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    onCheckChange();
+
+    groupList.querySelectorAll('.section-input').forEach(function(input) {
+      input.addEventListener('input', function(e) {
+        var idx = parseInt(e.target.dataset.index);
+        groups[idx].sectionName = e.target.value;
+        updateChips(idx, e.target.value);
+        updatePreview();
+      });
+    });
+
+    updateFrameCount();
+  }
+
+  function updateFrameCount() {
+    var el = document.getElementById('frameCount');
+    if (!el) return;
+    if (groups.length === 0) { el.style.display = 'none'; return; }
+    var total = groups.reduce(function(sum, g) { return sum + g.items.length; }, 0);
+    el.textContent = total + ' frame' + (total !== 1 ? 's' : '');
+    el.style.display = '';
+  }
+
+  function locateGroup(idx) {
+    var g = groups[idx];
+    if (!g) return;
+    var nodeIds = g.items.map(function(item) { return item.id; });
+    parent.postMessage({ pluginMessage: { type: 'locate-group', nodeIds: nodeIds } }, '*');
+  }
+
+  function getSelectedIndices() {
+    var selected = [];
+    groups.forEach(function(g, i) {
+      var chk = document.getElementById('chk-' + i);
+      if (chk && chk.checked) selected.push(i);
+    });
+    return selected;
+  }
+
+  function onCheckChange() {
+    var selected = getSelectedIndices();
+    var countEl = document.getElementById('bulkCount');
+    if (countEl) countEl.textContent = selected.length + ' selected';
+    var chkAll = document.getElementById('chkAll');
+    if (chkAll) {
+      chkAll.checked = selected.length === groups.length && groups.length > 0;
+      chkAll.indeterminate = selected.length > 0 && selected.length < groups.length;
+    }
+  }
+
+  function toggleSelectAll() {
+    var allChecked = getSelectedIndices().length === groups.length;
+    groups.forEach(function(g, i) {
+      var chk = document.getElementById('chk-' + i);
+      if (chk) chk.checked = !allChecked;
+    });
+    onCheckChange();
+  }
+
+  document.getElementById('bulkApplyBtn').addEventListener('click', function() {
+    var name = document.getElementById('bulkInput').value.trim();
+    if (!name) { statusEl.textContent = 'Enter a section name first.'; return; }
+    var selected = getSelectedIndices();
+    if (selected.length === 0) { statusEl.textContent = 'Check at least one group first.'; return; }
+    selected.forEach(function(i) { groups[i].sectionName = name; });
+    renderGroups();
+    updatePreview();
+    document.getElementById('bulkInput').value = '';
+    statusEl.textContent = 'Applied "' + name + '" to ' + selected.length + ' group' + (selected.length !== 1 ? 's' : '') + '.';
+  });
+
+  document.getElementById('bulkMergeBtn').addEventListener('click', function() {
+    var selected = getSelectedIndices();
+    if (selected.length < 2) { statusEl.textContent = 'Select at least 2 groups to merge.'; return; }
+
+    // Merge all selected groups into the first selected one
+    var target = groups[selected[0]];
+    if (!target.autoNames) target.autoNames = target.sectionName ? [target.sectionName] : [];
+    for (var s = 1; s < selected.length; s++) {
+      var src = groups[selected[s]];
+      src.items.forEach(function(item) {
+        var exists = target.items.some(function(t) { return t.ratio === item.ratio; });
+        if (!exists) target.items.push(item);
+      });
+      if (!target.thumbnail && src.thumbnail) target.thumbnail = src.thumbnail;
+      (src.autoNames || (src.sectionName ? [src.sectionName] : [])).forEach(function(n) {
+        if (n && target.autoNames.indexOf(n) === -1) target.autoNames.push(n);
+      });
+    }
+    target.items.sort(function(a, b) {
+      return allRatios().indexOf(a.ratio) - allRatios().indexOf(b.ratio);
+    });
+
+    // Remove merged-away groups (descending order so indices stay valid)
+    for (var r = selected.length - 1; r >= 1; r--) {
+      groups.splice(selected[r], 1);
+    }
+
+    renderGroups();
+    updatePreview();
+    statusEl.textContent = selected.length + ' groups merged into 1. ' + groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' remaining.';
+  });
+
+  // ── Drag & drop reorder/merge ────────────────────────────────────────────
+  var dragSrcIdx = null;
+
+  function onDragStart(e, idx) {
+    dragSrcIdx = idx;
+    setTimeout(function() {
+      var card = document.getElementById('group-' + idx);
+      if (card) card.classList.add('dragging');
+    }, 0);
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function onDragOver(e, idx) {
+    if (dragSrcIdx === null || dragSrcIdx === idx) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    var card = document.getElementById('group-' + idx);
+    if (card) card.classList.add('drag-over');
+  }
+
+  function onDragLeave(e, idx) {
+    var card = document.getElementById('group-' + idx);
+    if (card) card.classList.remove('drag-over');
+  }
+
+  function onDragEnd(e, idx) {
+    dragSrcIdx = null;
+    document.querySelectorAll('.group-card').forEach(function(c) {
+      c.classList.remove('dragging', 'drag-over');
+    });
+  }
+
+  function onDrop(e, targetIdx) {
+    e.preventDefault();
+    if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+
+    var src    = groups[dragSrcIdx];
+    var target = groups[targetIdx];
+
+    src.items.forEach(function(item) {
+      var exists = target.items.some(function(t) { return t.ratio === item.ratio; });
+      if (!exists) target.items.push(item);
+    });
+
+    if (!target.thumbnail && src.thumbnail) target.thumbnail = src.thumbnail;
+
+    var ratioRef = allRatios();
+    target.items.sort(function(a, b) {
+      return ratioRef.indexOf(a.ratio) - ratioRef.indexOf(b.ratio);
+    });
+
+    groups.splice(dragSrcIdx, 1);
+    dragSrcIdx = null;
+
+    renderGroups();
+    updatePreview();
+    statusEl.textContent = 'Groups merged. ' + groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' remaining.';
+  }
+
+  function regenGroup(idx) {
+    var rowFrameId = rowFrameIds[idx];
+    if (!rowFrameId) { statusEl.textContent = 'Generate the full layout first.'; return; }
+    var btn = document.getElementById('regen-' + idx);
+    if (btn) btn.disabled = true;
+    statusEl.textContent = 'Regenerating group #' + (idx + 1) + '…';
+    parent.postMessage({
+      pluginMessage: {
+        type: 'regenerate-group',
+        rowFrameId: rowFrameId,
+        group: groups[idx],
+        model: modelInput.value.trim(),
+        page: pageInput.value.trim(),
+        usedRatios: storedUsedRatios,
+      }
+    }, '*');
+  }
+
+  function removeGroup(idx) {
+    groups.splice(idx, 1);
+    renderGroups();
+    updatePreview();
+    updateFrameCount();
+    statusEl.textContent = groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' remaining.';
+  }
+
+  function selectChip(idx, val) {
+    groups[idx].sectionName = val;
+    var input = groupList.querySelector('.section-input[data-index="' + idx + '"]');
+    if (input) input.value = val;
+    updateChips(idx, val);
+    updatePreview();
+  }
+
+  function selectDetected(idx, val) {
+    groups[idx].sectionName = val;
+    var input = groupList.querySelector('.section-input[data-index="' + idx + '"]');
+    if (input) input.value = val;
+    updateChips(idx, val);
+    updatePreview();
+  }
+
+  function updateChips(idx, val) {
+    var card = document.getElementById('group-' + idx);
+    if (!card) return;
+    card.querySelectorAll('.chip').forEach(function(c) {
+      c.classList.toggle('active', c.dataset.val === val);
+    });
+  }
+
+  clearBtn.addEventListener('click', function() {
+    groups = [];
+    rowFrameIds = {};
+    storedUsedRatios = [];
+    groupList.innerHTML = '<div class="empty">Select image containers on the canvas<br>and click <strong>Scan Selection</strong>.</div>';
+    generateBtn.disabled = true;
+    clearBtn.style.display = 'none';
+    addToScanBtn.style.display = 'none';
+    document.getElementById('bulkBar').classList.remove('visible');
+    statusEl.textContent = '';
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !generateBtn.disabled) {
+      var tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') generateBtn.click();
+    }
+  });
+
+  // ── Scan buttons ─────────────────────────────────────────────────────────
+  scanBtn.addEventListener('click', function() {
+    statusEl.textContent = 'Scanning…';
+    parent.postMessage({ pluginMessage: { type: 'scan' } }, '*');
+  });
+
+  // "Add to Scan" — merges the current selection into existing groups
+  addToScanBtn.addEventListener('click', function() {
+    if (groups.length === 0) { scanBtn.click(); return; }
+    statusEl.textContent = 'Scanning (merge mode)…';
+    parent.postMessage({
+      pluginMessage: { type: 'scan', existingGroups: groups }
+    }, '*');
+  });
+
+  generateBtn.addEventListener('click', function() {
+    groups.forEach(function(g) {
+      if (!g.sectionName || g.sectionName.trim() === '') g.sectionName = 'Component';
+    });
+    generateBtn.disabled = true;
+    parent.postMessage({
+      pluginMessage: {
+        type:   'generate',
+        groups: groups,
+        model:  modelInput.value.trim(),
+        page:   pageInput.value.trim(),
+      }
+    }, '*');
+  });
+
+  closeBtn.addEventListener('click', function() {
+    parent.postMessage({ pluginMessage: { type: 'close' } }, '*');
+  });
+
+  // ── Server ping ──────────────────────────────────────────────────────────
+  async function pingServer() {
+    var el = document.getElementById('ping-result');
+    el.style.color = '#888';
+    el.textContent = 'pinging…';
+    var t0 = Date.now();
+    try {
+      var res  = await fetch('http://localhost:5050/check', { cache: 'no-store' });
+      var data = await res.json();
+      var ms   = Date.now() - t0;
+      el.style.color = '#4caf50';
+      el.textContent = 'Connected ✓  ' + ms + 'ms  (cwebp:' + (data.cwebp_ok ? '✓' : '✗') + '  ffmpeg:' + (data.ffmpeg_ok ? '✓' : '✗') + ')';
+    } catch(e) {
+      el.style.color = '#ff6b6b';
+      el.textContent = '✗ ' + e.message + ' — is export_tool.py running?';
+    }
+  }
+
+  // ── Export-to-Tool flow ──────────────────────────────────────────────────
+  var expTotal        = 0;
+  var expDone         = 0;
+  var expOk           = 0;
+  var expTimeout      = null;
+  var expVideoPending = []; // names of video_placeholder items waiting for a file pick
+
+  function expShowError(msg) {
+    var sum = document.getElementById('expSummary');
+    sum.textContent = '⚠ ' + msg;
+    sum.style.display = '';
+    sum.style.color = '#ff6b6b';
+    document.getElementById('expDoneBtn').style.display = '';
+  }
+
+  async function startExport() {
+    try { await fetch('http://localhost:5050/clear-figma-exports', { method: 'POST' }); } catch(e) {}
+    expTotal = 0; expDone = 0; expOk = 0;
+    expBatchItemPromises = []; expFilesReady = false;
+    document.getElementById('expItems').innerHTML = '';
+    var sum = document.getElementById('expSummary');
+    sum.style.display = 'none'; sum.style.color = '#4caf50';
+    document.getElementById('expDoneBtn').style.display = 'none';
+    document.getElementById('expFill').style.width = '0%';
+    document.getElementById('expLabel').textContent = '…';
+    document.getElementById('export-overlay').classList.add('open');
+
+    expTimeout = setTimeout(function() {
+      expShowError('No response from plugin — close and reopen the plugin to reload the latest code, then try again.');
+    }, 5000);
+
+    var rfIds = Object.keys(rowFrameIds);
+
+    if (rfIds.length === 0) {
+      // No generated layout — export directly from the scanned node IDs in groups.
+      var items = [];
+      for (var g = 0; g < groups.length; g++) {
+        var letter = String.fromCharCode(65 + g);
+        var component = groups[g].sectionName || 'Component';
+        var ratioCounts = {};
+        for (var k = 0; k < groups[g].items.length; k++) {
+          var itm = groups[g].items[k];
+          ratioCounts[itm.ratio] = (ratioCounts[itm.ratio] || 0) + 1;
+          items.push({ nodeId: itm.id, component: component, letter: letter, ratio: itm.ratio, index: ratioCounts[itm.ratio], isVideo: !!itm.hasVideo });
+        }
+      }
+      document.getElementById('expLabel').textContent =
+        items.length + ' asset' + (items.length === 1 ? '' : 's') + ' found — exporting…';
+      parent.postMessage({ pluginMessage: {
+        type: 'export-send-direct',
+        model: modelInput.value.trim(),
+        page:  pageInput.value.trim(),
+        exportScale: document.getElementById('retinaToggle').checked ? 2 : 1,
+        items: items,
+      }}, '*');
+      return;
+    }
+
+    document.getElementById('expLabel').textContent =
+      rfIds.length + ' frame group' + (rfIds.length === 1 ? '' : 's') + ' found — exporting…';
+
+    parent.postMessage({
+      pluginMessage: {
+        type: 'export-send',
+        model: modelInput.value.trim(),
+        page:  pageInput.value.trim(),
+        rowFrameIds: rowFrameIds,
+        groups: groups,
+        usedRatios: storedUsedRatios,
+        exportScale: document.getElementById('retinaToggle').checked ? 2 : 1,
+      }
+    }, '*');
+  }
+
+  function closeExport() {
+    document.getElementById('export-overlay').classList.remove('open');
+  }
+
+  // Called when code.js signals export-complete. Resolves queued video items,
+  // then switches to the Export tab so the user can optimise images and videos.
+  async function expFinishBatch() {
+    // Wait for every sendItemToTool fetch to finish so all images are on disk.
+    await Promise.all(expBatchItemPromises);
+    expBatchItemPromises = [];
+
+    // Reload file list from disk — picks up all images saved by sendItemToTool.
+    await expLoadFiles();
+
+    // Queue video_pending slots for each unresolved video item.
+    for (var v = 0; v < expVideoPending.length; v++) {
+      var vName = expVideoPending[v];
+      expSetBadge(vName, 'ei-pending', 'resolving video…');
+      expFiles.push({ name: vName, fullPath: null, origSizeBytes: 0, fileType: 'video_pending' });
+      if (!expSettings[vName]) expSettings[vName] = expDefaultSettings();
+      expDone++;
+      expUpdateProgress();
+    }
+    expVideoPending = [];
+    expRenderFileList();
+    // Resolve all pending videos automatically (name-match then order-match).
+    await expResolveVideoPending();
+    fetch('http://localhost:5050/figma-exports-complete', { method: 'POST' }).catch(function() {});
+
+    // Mark files as ready so switchTab won't reload and overwrite the resolved list.
+    expFilesReady = true;
+
+    var doneBtn = document.getElementById('expDoneBtn');
+    doneBtn.style.display = '';
+    doneBtn.onclick = function() { closeExport(); switchTab('export'); };
+    setTimeout(function() { closeExport(); switchTab('export'); }, 1200);
+  }
+
+  function expAddItem(cellName) {
+    var el = document.createElement('div');
+    el.className = 'exp-item';
+    el.id = 'expitem-' + cellName.replace(/[^a-zA-Z0-9]/g, '_');
+    el.innerHTML = '<span class="ei-name" title="' + cellName + '">' + cellName + '</span>' +
+                   '<span class="ei-badge ei-pending" id="expbadge-' + cellName.replace(/[^a-zA-Z0-9]/g, '_') + '">waiting</span>';
+    document.getElementById('expItems').appendChild(el);
+    el.scrollIntoView({ block: 'nearest' });
+  }
+
+  function expSetBadge(cellName, cls, text) {
+    var id = 'expbadge-' + cellName.replace(/[^a-zA-Z0-9]/g, '_');
+    var el = document.getElementById(id);
+    if (el) { el.className = 'ei-badge ' + cls; el.textContent = text; }
+  }
+
+  function expUpdateProgress() {
+    var pct = expTotal ? Math.round((expDone / expTotal) * 100) : 0;
+    document.getElementById('expFill').style.width = pct + '%';
+    document.getElementById('expLabel').textContent = expDone + ' / ' + expTotal;
+  }
+
+  async function sendItemToTool(msg) {
+    expSetBadge(msg.cellName, 'ei-sending', 'sending…');
+    try {
+      var isVid = msg.assetType === 'video';
+      var endpoint = isVid ? '/receive-figma-asset' : '/receive-from-figma';
+      var body = isVid
+        ? JSON.stringify({ name: msg.cellName, pngBase64: msg.pngBase64, assetType: 'video' })
+        : JSON.stringify(msg);
+      var res = await fetch('http://localhost:5050' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      });
+      var data = await res.json();
+      if (data.error) {
+        expSetBadge(msg.cellName, 'ei-error', 'error: ' + data.error);
+      } else {
+        expSetBadge(msg.cellName, 'ei-done', isVid ? 'video sent' : (data.webp_kb + 'KB saved'));
+        expOk++;
+        if (isVid && data.name) {
+          expFiles.push({ name: data.name, fullPath: data.fullPath, origSizeBytes: data.origSizeBytes, fileType: data.fileType || 'video' });
+          if (!expSettings[data.name]) expSettings[data.name] = expDefaultSettings();
+          expRenderFileList();
+          if (expCurrentIdx < 0) expSelectFile(0);
+        }
+      }
+    } catch(e) {
+      expSetBadge(msg.cellName, 'ei-error', 'server unreachable');
+      if (expDone === 0) {
+        expShowError('Cannot reach http://localhost:5050 — make sure export_tool.py is running.');
+      }
+    }
+    expDone++;
+    expUpdateProgress();
+  }
+
+  // ── Tab switching ────────────────────────────────────────────────────────
+  var activeTab = 'formatter';
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById('tab-formatter').classList.toggle('active', tab === 'formatter');
+    document.getElementById('tab-export').classList.toggle('active', tab === 'export');
+
+    var isFormatter = tab === 'formatter';
+    document.querySelector('.top-section').style.display   = isFormatter ? '' : 'none';
+    document.getElementById('groupList').style.display     = isFormatter ? '' : 'none';
+    document.querySelector('.footer').style.display        = isFormatter ? '' : 'none';
+    document.getElementById('ping-row').style.display      = isFormatter ? '' : 'none';
+
+    var expPanel = document.getElementById('panel-export');
+    expPanel.style.display = isFormatter ? 'none' : 'flex';
+
+    if (tab === 'export') {
+      // Sync naming fields from Formatter tab into Export tab mirror inputs
+      var em = document.getElementById('expModelInput');
+      var ep = document.getElementById('expPageInput');
+      if (em) em.value = modelInput.value;
+      if (ep) ep.value = pageInput.value;
+      expCheckServer();
+      // Skip reload if expFinishBatch already loaded and resolved everything;
+      // only load from disk when the user arrives at the tab without a fresh batch.
+      if (!expFilesReady) expLoadFiles();
+      expFilesReady = false; // reset so next manual tab visit reloads normally
+      expLoadAemConfig();
+    }
+  }
+
+  // ── Export tab state ─────────────────────────────────────────────────────
+  var expFiles        = [];
+  var expSettings     = {};
+  var expApproved     = new Set();
+  var expAemStatus    = {};
+  var expCurrentIdx   = -1;
+  var expDebounce     = null;
+  var expCache        = {};
+  var expCurrentFormat = 'webp';
+  var expDivPos        = 0.5;
+  var expCmpDragging   = false;
+  var expBatchItemPromises = []; // tracks async sendItemToTool calls for the current batch
+  var expFilesReady   = false;   // true after expFinishBatch populates expFiles; prevents double-load
+
+  function expDefaultSettings() { return { quality: 80, effort: 4, lossless: false, target: 'desktop', format: 'webp', target_kb: null }; }
+
+  function expFmt(b) {
+    if (b == null) return '—';
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(2) + ' MB';
+  }
+
+  function expCacheKey(name, s) { return name + '|' + JSON.stringify(s); }
+
+  function expUpdateVideoFolderLabel(folder) {
+    var el = document.getElementById('expVideoFolderPath');
+    if (el) el.textContent = folder || '';
+    var lbl = document.getElementById('expVideoFolderLabel');
+    if (lbl) lbl.textContent = folder ? folder.split('/').pop() : 'not set';
+  }
+
+  // Try to auto-find an MP4 for the given stem from the configured video folder.
+  // Never opens Finder automatically — user sets the folder via the UI button.
+  async function expAutoFindVideo(stem) {
+    try {
+      var r = await fetch('http://localhost:5050/auto-find-video?stem=' + encodeURIComponent(stem));
+      var d = await r.json();
+      if (d.fileType === 'video') return d;
+      // no_folder or notFound — caller handles gracefully
+    } catch(e) {}
+    return null;
+  }
+
+  // Let the user pick a video assets folder via the native macOS picker.
+  async function expSetVideoFolder() {
+    try {
+      var r = await fetch('http://localhost:5050/set-video-folder');
+      var d = await r.json();
+      if (!d.cancelled && d.folder) {
+        expUpdateVideoFolderLabel(d.folder);
+        document.getElementById('expVideoFolderLabel').textContent = d.folder.split('/').pop();
+      }
+    } catch(e) {}
+  }
+
+  // Server status
+  async function expCheckServer() {
+    var dot = document.getElementById('expDot'), txt = document.getElementById('expSrvText');
+    dot.className = 'exp-srv-dot spin'; txt.textContent = 'Checking server…';
+    try {
+      var r = await fetch('http://localhost:5050/check', { cache: 'no-store' });
+      var d = await r.json();
+      dot.className = 'exp-srv-dot ok';
+      txt.textContent = 'Connected · WebP:' + (d.cwebp_ok ? '✓' : '✗') +
+        '  AVIF:' + (d.avif_ok ? '✓' : '✗') + '  ffmpeg:' + (d.ffmpeg_ok ? '✓' : '✗');
+      document.querySelectorAll('.exp-fmt-btn').forEach(function(b) {
+        if (b.dataset.fmt === 'avif') b.disabled = !d.avif_ok;
+      });
+      // Load persisted video folder setting
+      var vr = await fetch('http://localhost:5050/get-video-folder');
+      var vd = await vr.json();
+      expUpdateVideoFolderLabel(vd.folder || '');
+    } catch(e) {
+      dot.className = 'exp-srv-dot err';
+      txt.textContent = '✗ Server offline — start export_tool.py';
+    }
+  }
+
+  // Load file list from server
+  async function expLoadFiles() {
+    try {
+      var r = await fetch('http://localhost:5050/load-figma-exports');
+      var d = await r.json();
+      if (d.error) {
+        document.getElementById('expFileList').innerHTML =
+          '<div style="padding:12px;font-size:11px;color:#444">' + d.error + '</div>';
+        return;
+      }
+      expFiles = d.files || [];
+      expFiles.forEach(function(f) {
+        if (!expSettings[f.name]) expSettings[f.name] = expDefaultSettings();
+      });
+      expRenderFileList();
+      if (expFiles.length > 0 && expCurrentIdx === -1) expSelectFile(0);
+    } catch(e) {
+      document.getElementById('expFileList').innerHTML =
+        '<div style="padding:12px;font-size:11px;color:#555">Cannot reach server.</div>';
+    }
+  }
+
+  function expRenderFileList() {
+    var list = document.getElementById('expFileList');
+    if (!expFiles.length) {
+      list.innerHTML = '<div style="padding:12px;font-size:11px;color:#444">No files — use Send to Tool in the Formatter tab first.</div>';
+      return;
+    }
+    list.innerHTML = expFiles.map(function(f, i) {
+      var approved = expApproved.has(f.name);
+      var st = expAemStatus[f.name];
+      var badge = st === 'ok' ? '<span class="efi-aem ok">✓</span>'
+                : st === 'fail' ? '<span class="efi-aem fail">✗</span>'
+                : st === 'uploading' ? '<span class="efi-aem uploading">↑</span>'
+                : '';
+      var src = f.fullPath ? 'http://localhost:5050/serve-file?path=' + encodeURIComponent(f.fullPath) : '';
+      var isVid   = expIsVideo(f);
+      var isPhld  = expIsVideoPlaceholder(f);
+      var isPend  = expIsVideoPending(f);
+      var thumb = (isVid && !isPend)
+        ? '<div class="efi-thumb" style="display:flex;align-items:center;justify-content:center;background:#1a1a1a;font-size:14px;color:#7c6ff7">▶</div>'
+        : isPend
+          ? '<div class="efi-thumb" style="display:flex;align-items:center;justify-content:center;background:#1a1a1a;font-size:9px;color:#555;text-align:center">VIDEO<br>pending</div>'
+          : isPhld
+            ? '<div class="efi-thumb" style="position:relative;overflow:hidden"><img style="width:100%;height:100%;object-fit:cover;opacity:0.4" src="' + src + '" /><span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;color:#7c6ff7;font-weight:700">▶?</span></div>'
+            : '<img class="efi-thumb" src="' + src + '" />';
+      var escapedName = f.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+      // Source file label for videos — shows which local file backs this Figma slot
+      var srcLabel = '';
+      if ((isVid && !isPend) && f._srcBasename) {
+        var srcEsc = f._srcBasename.replace(/'/g, "\\'");
+        srcLabel = '<div style="width:100%;font-size:9px;color:#555;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 0 0 0" title="Source: ' + srcEsc + '">↳ ' + srcEsc +
+          ' <button style="background:none;border:none;color:#7c6ff7;font-size:9px;cursor:pointer;padding:0" onclick="event.stopPropagation();expRelinkVideo(' + i + ')" title="Change source video">change</button></div>';
+      } else if (isPend) {
+        srcLabel = '<div style="width:100%;font-size:9px;color:#555;padding:1px 0 0 0">not linked yet</div>';
+      }
+      return '<div class="exp-file-item' + (i === expCurrentIdx ? ' active' : '') + '" onclick="expSelectFile(' + i + ')" style="flex-wrap:wrap">' +
+        thumb +
+        '<span class="efi-name" title="' + f.name + '">' + f.name + '</span>' +
+        (isVid || isPhld ? '<span style="font-size:9px;font-weight:700;color:#7c6ff7;letter-spacing:.04em;flex-shrink:0">VIDEO</span>' : '') +
+        '<span class="efi-size">' + expFmt(f.origSizeBytes) + '</span>' +
+        badge +
+        '<input type="checkbox" class="efi-chk" ' + (approved ? 'checked' : '') +
+          ' onclick="event.stopPropagation();expToggleApprove(\'' + f.name.replace(/'/g,"\\'") + '\')" />' +
+        srcLabel +
+      '</div>';
+    }).join('');
+
+    var allApproved = expFiles.length > 0 && expFiles.every(function(f) { return expApproved.has(f.name); });
+    document.getElementById('expApproveAllBtn').textContent = allApproved ? 'Deselect All' : 'Approve All';
+  }
+
+  function expToggleApprove(name) {
+    if (expApproved.has(name)) expApproved.delete(name); else expApproved.add(name);
+    expRenderFileList();
+  }
+
+  function expApproveAll() {
+    var allApproved = expFiles.length > 0 && expFiles.every(function(f) { return expApproved.has(f.name); });
+    if (allApproved) expApproved.clear();
+    else expFiles.forEach(function(f) { expApproved.add(f.name); });
+    expRenderFileList();
+  }
+
+  function expRefresh() {
+    expCurrentIdx = -1;
+    expCheckServer();
+    expLoadFiles();
+  }
+
+  // ── Scan assets directly from Figma selection ────────────────────────────
+  var expScanTotal        = 0;
+  var expScanDone         = 0;
+  var expScanItemPromises = [];  // tracks async item handlers so we await all before resolving
+
+  async function expScanFromFigma() {
+    var btn = document.getElementById('expScanFigmaBtn');
+    var prog = document.getElementById('expScanProgress');
+    btn.disabled = true;
+    prog.style.display = 'block';
+    prog.textContent = 'Clearing previous…';
+
+    // Clear the incoming folder so we start fresh
+    try {
+      await fetch('http://localhost:5050/clear-figma-exports', { method: 'POST' });
+    } catch(e) {
+      prog.textContent = '✗ Server offline';
+      btn.disabled = false;
+      return;
+    }
+
+    expScanTotal        = 0;
+    expScanDone         = 0;
+    expScanItemPromises = [];
+    expFiles     = [];
+    expCurrentIdx = -1;
+    expApproved.clear();
+    expSettings  = {};
+    expCache     = {};
+    expRenderFileList();
+
+    prog.textContent = 'Scanning selection…';
+    parent.postMessage({ pluginMessage: {
+      type: 'scan-for-export',
+      model: modelInput ? modelInput.value.trim() : '',
+      page:  pageInput  ? pageInput.value.trim()  : '',
+      customRatios: [],
+    } }, '*');
+  }
+
+  async function expHandleScanItem(msg) {
+    var prog = document.getElementById('expScanProgress');
+    prog.textContent = 'Exporting ' + msg.index + ' / ' + msg.total + '…';
+    try {
+      var url, body;
+      if (msg.assetType === 'video_placeholder') {
+        var vd = null;
+        // 1. Node ID lookup — node IDs never change, so this is a guaranteed match
+        if (msg.nodeId) {
+          try {
+            var nr = await fetch('http://localhost:5050/get-node-link?nodeId=' + encodeURIComponent(msg.nodeId));
+            var nd = await nr.json();
+            if (nd.found && nd.fileType === 'video') vd = nd;
+          } catch(e) {}
+        }
+        // 2. Hash lookup (fallback if node link not stored yet)
+        if (!vd && msg.videoHash) {
+          try {
+            var lr = await fetch('http://localhost:5050/get-video-link?hash=' + encodeURIComponent(msg.videoHash));
+            var ld = await lr.json();
+            if (ld.found && ld.fileType === 'video') vd = ld;
+          } catch(e) {}
+        }
+        // 3. Name-based auto-find (fuzzy match against video folder)
+        if (!vd) vd = await expAutoFindVideo(msg.name);
+        if (vd && vd.fileType === 'video') {
+          var srcPath = vd.sourcePath || vd.fullPath;
+          expFiles.push({ name: vd.name, fullPath: vd.fullPath, origSizeBytes: vd.origSizeBytes,
+                          fileType: 'video', _nodeId: msg.nodeId, _hash: msg.videoHash,
+                          _src: srcPath, _srcBasename: vd.sourceBasename || (srcPath ? srcPath.split('/').pop() : '') });
+          if (!expSettings[vd.name]) expSettings[vd.name] = expDefaultSettings();
+          // Persist node→source so next scan resolves instantly
+          if (msg.nodeId && srcPath) {
+            fetch('http://localhost:5050/store-node-link', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ nodeId: msg.nodeId, filePath: srcPath })
+            }).catch(function() {});
+          }
+        } else {
+          expFiles.push({ name: msg.name, fullPath: null, origSizeBytes: 0, fileType: 'video_pending',
+                          _nodeId: msg.nodeId, _hash: msg.videoHash });
+          if (!expSettings[msg.name]) expSettings[msg.name] = expDefaultSettings();
+        }
+        expRenderFileList();
+        if (expCurrentIdx < 0) expSelectFile(0);
+        return;
+      }
+      var r = await fetch('http://localhost:5050/receive-figma-asset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: msg.name, pngBase64: msg.pngBase64, assetType: msg.assetType || 'image' })
+      });
+      var d = await r.json();
+      if (d.error) return;
+      expFiles.push({ name: d.name, fullPath: d.fullPath, origSizeBytes: d.origSizeBytes,
+                      fileType: d.fileType || 'image' });
+      if (!expSettings[d.name]) expSettings[d.name] = expDefaultSettings();
+      expRenderFileList();
+      if (expFiles.length === 1) expSelectFile(0);
+    } catch(e) { /* server offline */ }
+  }
+
+  // Open the native macOS file picker for each video_placeholder entry in
+  // expFiles sequentially. Called after scan-export-complete so it doesn't
+  // interrupt the scan progress display.
+  async function expProcessVideoQueue() {
+    var videoEntries = expFiles.filter(function(f) { return f.fileType === 'video_placeholder'; });
+    for (var v = 0; v < videoEntries.length; v++) {
+      var stem = videoEntries[v].name;
+      try {
+        var vr = await fetch('http://localhost:5050/browse-video?stem=' + encodeURIComponent(stem));
+        var vd = await vr.json();
+        if (!vd.cancelled) {
+          var idx = expFiles.findIndex(function(f) { return f.name === stem && f.fileType === 'video_placeholder'; });
+          if (idx >= 0) {
+            expFiles[idx] = { name: vd.name, fullPath: vd.fullPath, origSizeBytes: vd.origSizeBytes, fileType: 'video' };
+            if (!expSettings[vd.name]) expSettings[vd.name] = expDefaultSettings();
+          }
+          expRenderFileList();
+          if (expCurrentIdx < 0) expSelectFile(0);
+        }
+      } catch(e) { /* server offline or cancelled */ }
+    }
+  }
+
+  // ── Format selector ──────────────────────────────────────────────────────
+  function expSetFormat(fmt) {
+    expCurrentFormat = fmt;
+    document.querySelectorAll('.exp-fmt-btn').forEach(function(b) {
+      b.classList.toggle('active', b.dataset.fmt === fmt);
+    });
+    var fmtLbl = document.getElementById('expCmpFmtLbl');
+    if (fmtLbl) fmtLbl.textContent = fmt.toUpperCase();
+    var isWebp = fmt === 'webp';
+    document.getElementById('expEffortRow').style.display   = isWebp ? '' : 'none';
+    document.getElementById('expLosslessRow').style.display = isWebp ? '' : 'none';
+    expCache = {};  // format change invalidates all previews
+    var f = expFiles[expCurrentIdx]; if (!f) return;
+    expSettings[f.name].format = fmt;
+    expOnSettingsChange();
+  }
+
+  // ── Fit under KB ─────────────────────────────────────────────────────────
+  function expOnFitChange() {
+    var fitOn = document.getElementById('expFitToggle').checked;
+    document.getElementById('expQuality').disabled = fitOn;
+    document.getElementById('expFitKb').disabled = !fitOn;
+    expOnSettingsChange();
+  }
+
+  // ── Comparison slider ─────────────────────────────────────────────────────
+  (function() {
+    var compare = document.getElementById('expCompare');
+    if (!compare) return;
+    compare.addEventListener('mousedown', function(e) { expCmpDragging = true; expMoveDivider(e); });
+    document.addEventListener('mousemove', function(e) { if (expCmpDragging) expMoveDivider(e); });
+    document.addEventListener('mouseup', function() { expCmpDragging = false; });
+    compare.addEventListener('touchstart', function(e) { expCmpDragging = true; expMoveDivider(e.touches[0]); }, {passive:true});
+    document.addEventListener('touchmove', function(e) { if (expCmpDragging) { e.preventDefault(); expMoveDivider(e.touches[0]); } }, {passive:false});
+    document.addEventListener('touchend', function() { expCmpDragging = false; });
+  })();
+
+  function expMoveDivider(e) {
+    var rect = document.getElementById('expCompare').getBoundingClientRect();
+    expDivPos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    expUpdateDivider();
+  }
+
+  function expIsVideo(f) {
+    if (!f) return false;
+    if (f.fileType === 'video' || f.fileType === 'video_pending') return true;
+    return /\.(mp4|mov|webm|avi|mkv|m4v)$/i.test(f.name);
+  }
+
+  function expIsVideoPlaceholder(f) {
+    return f && f.fileType === 'video_placeholder';
+  }
+
+  function expIsVideoPending(f) {
+    return f && f.fileType === 'video_pending';
+  }
+
+  // Open a file picker to link the actual MP4 for a pending video slot.
+  async function expLinkPendingVideo(name) {
+    try {
+      var r = await fetch('http://localhost:5050/browse-video?stem=' + encodeURIComponent(name));
+      var d = await r.json();
+      if (d.cancelled || !d.name) return;
+      var idx = expFiles.findIndex(function(f) { return f.name === name; });
+      if (idx >= 0) {
+        expFiles[idx] = { name: d.name, fullPath: d.fullPath, origSizeBytes: d.origSizeBytes, fileType: 'video' };
+        if (!expSettings[d.name]) expSettings[d.name] = expDefaultSettings();
+      }
+      expRenderFileList();
+      var newIdx = expFiles.findIndex(function(f) { return f.name === d.name; });
+      if (newIdx >= 0) expSelectFile(newIdx);
+    } catch(e) {}
+  }
+
+  // Automatically resolve all video_pending slots without any per-video prompts.
+  // 1. If folder not set → open picker once for the whole batch.
+  // 2. Try name-based auto-find for each pending item.
+  // 3. For anything still unmatched → assign by position from the folder listing.
+  async function expResolveVideoPending() {
+    var pending = expFiles.filter(function(f) { return f.fileType === 'video_pending'; });
+    if (!pending.length) return;
+
+    // Ensure folder is configured — prompt once if not.
+    var folderPath = document.getElementById('expVideoFolderPath').textContent;
+    if (!folderPath) {
+      try {
+        var fr = await fetch('http://localhost:5050/set-video-folder');
+        var fd = await fr.json();
+        if (fd.cancelled || !fd.folder) return; // user cancelled — leave pending
+        expUpdateVideoFolderLabel(fd.folder);
+      } catch(e) { return; }
+    }
+
+    // Pass 1: name-based auto-find
+    var stillPending = [];
+    for (var i = 0; i < pending.length; i++) {
+      var pf = pending[i];
+      var vd = await expAutoFindVideo(pf.name);
+      if (vd && vd.fileType === 'video') {
+        var idx = expFiles.findIndex(function(f) { return f.name === pf.name && f.fileType === 'video_pending'; });
+        if (idx >= 0) {
+          expFiles[idx] = { name: vd.name, fullPath: vd.fullPath, origSizeBytes: vd.origSizeBytes, fileType: 'video',
+                            _src: vd.sourcePath || vd.fullPath };
+          if (!expSettings[vd.name]) expSettings[vd.name] = expDefaultSettings();
+        }
+        // Persist hash→source so next scan goes straight here
+        var sp2 = vd.sourcePath || vd.fullPath;
+        if (pf._nodeId && sp2) {
+          fetch('http://localhost:5050/store-node-link', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nodeId: pf._nodeId, filePath: sp2 })
+          }).catch(function() {});
+        }
+      } else {
+        stillPending.push(pf);
+      }
+    }
+
+    // Pass 2: order-based fallback for unmatched
+    if (stillPending.length > 0) {
+      var usedPaths = expFiles
+        .filter(function(f) { return f.fileType === 'video' && f._src; })
+        .map(function(f) { return f._src; });
+      for (var j = 0; j < stillPending.length; j++) {
+        var spf = stillPending[j];
+        try {
+          var cr = await fetch('http://localhost:5050/copy-nth-video', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ index: j, stem: spf.name, used: usedPaths })
+          });
+          var cd = await cr.json();
+          if (cd.name) {
+            var idx2 = expFiles.findIndex(function(f) { return f.name === spf.name && f.fileType === 'video_pending'; });
+            if (idx2 >= 0) {
+              expFiles[idx2] = { name: cd.name, fullPath: cd.fullPath, origSizeBytes: cd.origSizeBytes, fileType: 'video', _src: cd.sourcePath };
+              if (!expSettings[cd.name]) expSettings[cd.name] = expDefaultSettings();
+            }
+            usedPaths.push(cd.sourcePath);
+            // Persist hash→source so next scan goes straight here
+            if (spf._nodeId && cd.sourcePath) {
+              fetch('http://localhost:5050/store-node-link', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nodeId: spf._nodeId, filePath: cd.sourcePath })
+              }).catch(function() {});
+            }
+          }
+        } catch(e) {}
+      }
+    }
+
+    expRenderFileList();
+    if (expCurrentIdx < 0 && expFiles.length > 0) expSelectFile(0);
+  }
+
+  // Let the user pick a different source video for a specific slot and re-link it.
+  async function expRelinkVideo(idx) {
+    var f = expFiles[idx]; if (!f) return;
+    var stem = f.name.replace(/\.[^.]+$/, '');
+    try {
+      var r = await fetch('http://localhost:5050/browse-video?stem=' + encodeURIComponent(stem));
+      var d = await r.json();
+      if (d.cancelled || !d.name) return;
+      expFiles[idx] = { name: d.name, fullPath: d.fullPath, origSizeBytes: d.origSizeBytes,
+                        fileType: 'video', _nodeId: f._nodeId, _hash: f._hash,
+                        _src: d.sourcePath || d.fullPath,
+                        _srcBasename: d.sourceBasename || (d.sourcePath || d.fullPath || '').split('/').pop() };
+      if (!expSettings[d.name]) expSettings[d.name] = expDefaultSettings();
+      // Update persistent node link so next scan finds this file
+      if (f._nodeId && (d.sourcePath || d.fullPath)) {
+        fetch('http://localhost:5050/store-node-link', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodeId: f._nodeId, filePath: d.sourcePath || d.fullPath })
+        }).catch(function() {});
+      }
+      expRenderFileList();
+      expSelectFile(idx);
+    } catch(e) {}
+  }
+
+  function expUpdateDivider() {
+    var pct  = (expDivPos * 100).toFixed(1);
+    var divl = document.getElementById('expCmpDivl');
+    ['expCmpComp', 'expCmpCompVid'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el && el.style.display !== 'none') el.style.clipPath = 'inset(0 0 0 ' + pct + '%)';
+    });
+    if (divl) divl.style.left = pct + '%';
+  }
+
+  // ── Load actual video file from disk (for video_placeholder entries) ──────
+  // Uses the server's native macOS file picker — no browser involved.
+  async function expLoadVideoFile(idx) {
+    var btn = document.querySelector('[data-load-vid="' + idx + '"]');
+    if (btn) { btn.textContent = 'Opening picker…'; btn.disabled = true; }
+
+    var f = expFiles[idx];
+    // Pass the frame name as the stem so the server names the copy to match
+    var stem = encodeURIComponent((f && f.name ? f.name.replace(/\.[^.]+$/, '') : 'video'));
+
+    try {
+      var r = await fetch('http://localhost:5050/browse-video?stem=' + stem);
+      var d = await r.json();
+      if (d.cancelled || d.error) {
+        if (btn) { btn.textContent = '📂 Select video file…'; btn.disabled = false; }
+        return;
+      }
+      // Replace the placeholder entry with the real video entry
+      expFiles[idx] = { name: d.name, fullPath: d.fullPath,
+                        origSizeBytes: d.origSizeBytes, fileType: d.fileType };
+      if (!expSettings[d.name]) expSettings[d.name] = expDefaultSettings();
+      expCache = {};
+      expRenderFileList();
+      expSelectFile(idx);
+    } catch(err) {
+      if (btn) { btn.textContent = 'Server offline'; btn.disabled = false; }
+    }
+  }
+
+  // ── File selection ────────────────────────────────────────────────────────
+  function expSelectFile(idx) {
+    expCurrentIdx = idx;
+    var f = expFiles[idx]; if (!f) return;
+    expRenderFileList();
+    var s           = expSettings[f.name];
+    var vid         = expIsVideo(f);
+    var placeholder = expIsVideoPlaceholder(f);
+
+    // Show/hide image vs video elements for both panes
+    document.getElementById('expCmpOrig').style.display    = vid ? 'none' : '';
+    document.getElementById('expCmpOrigVid').style.display = vid ? ''     : 'none';
+    document.getElementById('expCmpComp').style.display    = vid ? 'none' : '';
+    document.getElementById('expCmpCompVid').style.display = vid ? ''     : 'none';
+
+    // Hide WebP/JPEG/AVIF for video; show MP4 label
+    var fmtRow = document.querySelector('.exp-stage-top .exp-fmt-row');
+    var fmtLbl = document.getElementById('expCmpFmtLbl');
+    if (fmtRow) fmtRow.style.visibility = (vid || placeholder) ? 'hidden' : '';
+    if (fmtLbl) fmtLbl.textContent      = vid ? 'MP4' : expCurrentFormat.toUpperCase();
+    document.getElementById('expLosslessRow').style.display = (vid || placeholder) ? 'none' : '';
+    document.getElementById('expEffortRow').style.display   = (vid || placeholder) ? 'none' : '';
+
+    // Remove any existing overlay (placeholder prompt or still notice)
+    var old = document.getElementById('expVidOverlay');
+    if (old) old.remove();
+
+    var origSrc = 'http://localhost:5050/serve-file?path=' + encodeURIComponent(f.fullPath);
+
+    if (vid) {
+      // Real video: play original on the left
+      var ov = document.getElementById('expCmpOrigVid');
+      ov.src = origSrc; ov.load();
+      var cv = document.getElementById('expCmpCompVid');
+      cv.src = ''; cv.style.clipPath = 'inset(0 50% 0 0)';
+    } else if (placeholder) {
+      // Video placeholder: show the PNG still on the left while prompting for the source
+      document.getElementById('expCmpOrig').src = origSrc;
+      document.getElementById('expCmpComp').src = '';
+
+      var overlay = document.createElement('div');
+      overlay.id = 'expVidOverlay';
+      overlay.style.cssText =
+        'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;' +
+        'justify-content:center;gap:12px;background:rgba(0,0,0,0.65);z-index:8;';
+      overlay.innerHTML =
+        '<div style="font-size:13px;color:#ccc;text-align:center;max-width:240px;line-height:1.5">' +
+          '▶ Video detected in Figma<br>' +
+          '<span style="font-size:11px;color:#666">Figma\'s plugin API doesn\'t expose video bytes.<br>Select the source file to load it into the tool.</span>' +
+        '</div>' +
+        '<button data-load-vid="' + idx + '" onclick="expLoadVideoFile(' + idx + ')" ' +
+          'style="padding:8px 18px;background:#7c6ff7;color:#fff;border:none;border-radius:5px;' +
+                 'font-size:12px;cursor:pointer;font-weight:500">📂 Select video file…</button>';
+      document.getElementById('expCompare').appendChild(overlay);
+    } else {
+      // Normal image
+      document.getElementById('expCmpOrig').src = origSrc;
+      document.getElementById('expCmpComp').src = '';
+      document.getElementById('expCmpComp').style.clipPath = 'inset(0 50% 0 0)';
+    }
+
+    document.getElementById('expCmpDivl').style.left = '50%';
+    expDivPos = 0.5;
+
+    if (placeholder) {
+      // Don't request a preview for placeholders — nothing to convert yet
+      document.getElementById('expCmpLoading').style.display = 'none';
+      document.getElementById('expSaveBadge').textContent = '';
+      document.getElementById('expOrigSize').textContent = 'Video: select source file';
+      document.getElementById('expCompSize').textContent = '—';
+    } else {
+      document.getElementById('expCmpLoading').style.display = 'flex';
+      document.getElementById('expCmpLoading').textContent = 'Converting…';
+      document.getElementById('expSaveBadge').textContent = '…';
+      document.getElementById('expSaveBadge').className = 'exp-cmp-saving';
+      document.getElementById('expOrigSize').textContent = 'Original: ' + expFmt(f.origSizeBytes);
+      document.getElementById('expCompSize').textContent = '—';
+      expRequestPreview(f);
+    }
+
+    document.getElementById('expQuality').value = s.quality;
+    document.getElementById('expQualVal').textContent = s.quality;
+    document.getElementById('expEffort').value = s.effort;
+    document.getElementById('expEffortVal').textContent = s.effort;
+    document.getElementById('expLossless').checked = !!s.lossless;
+  }
+
+  function expReadSettings() {
+    var fitOn = document.getElementById('expFitToggle').checked;
+    return {
+      quality:   parseInt(document.getElementById('expQuality').value),
+      effort:    parseInt(document.getElementById('expEffort').value),
+      lossless:  document.getElementById('expLossless').checked,
+      target:    'desktop',
+      format:    expCurrentFormat,
+      target_kb: fitOn ? parseInt(document.getElementById('expFitKb').value) : null,
+    };
+  }
+
+  function expOnSettingsChange() {
+    var f = expFiles[expCurrentIdx]; if (!f) return;
+    expSettings[f.name] = expReadSettings();
+    clearTimeout(expDebounce);
+    expDebounce = setTimeout(function() { expRequestPreview(f); }, 350);
+  }
+
+  async function expRequestPreview(f) {
+    var s   = expSettings[f.name];
+    var key = expCacheKey(f.name, s);
+    if (expCache[key]) { expApplyPreview(expCache[key], f.origSizeBytes); return; }
+
+    document.getElementById('expCmpLoading').style.display = 'flex';
+    document.getElementById('expCmpLoading').textContent = 'Converting…';
+    document.getElementById('expCompSize').textContent = '—';
+
+    try {
+      if (expIsVideo(f)) {
+        var res = await fetch('http://localhost:5050/preview-video', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullPath: f.fullPath, folder: '', filename: f.name, settings: s })
+        });
+        var data = await res.json();
+        if (data.error) {
+          document.getElementById('expCmpLoading').textContent = '✗ ' + data.error;
+          return;
+        }
+        var entry = { clipId: data.clip_id, size: data.clip_size, warned: false,
+                      isVideo: true, duration: data.duration };
+        expCache[key] = entry;
+        expApplyPreview(entry, f.origSizeBytes);
+      } else {
+        var res = await fetch('http://localhost:5050/preview-image', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullPath: f.fullPath, folder: '', filename: f.name, settings: s })
+        });
+        var data = await res.json();
+        if (data.error) {
+          document.getElementById('expCmpLoading').textContent = '✗ ' + data.error;
+          return;
+        }
+        var mime  = data.mime || 'image/webp';
+        var entry = { dataUrl: 'data:' + mime + ';base64,' + data.data, size: data.size,
+                      warned: data.warned, qualityUsed: data.quality_used, isVideo: false };
+        expCache[key] = entry;
+        if (data.quality_used !== null && data.quality_used !== s.quality) {
+          expSettings[f.name].quality = data.quality_used;
+          document.getElementById('expQuality').value = data.quality_used;
+          document.getElementById('expQualVal').textContent = data.quality_used;
+          expCache[expCacheKey(f.name, expSettings[f.name])] = entry;
+        }
+        expApplyPreview(entry, f.origSizeBytes);
+      }
+    } catch(e) {
+      document.getElementById('expCmpLoading').textContent = 'Server offline';
+    }
+  }
+
+  function expApplyPreview(entry, origBytes) {
+    var pct   = Math.round((1 - entry.size / origBytes) * 100);
+    var badge = document.getElementById('expSaveBadge');
+    document.getElementById('expCmpLoading').style.display = 'none';
+
+    if (entry.isVideo) {
+      var cv = document.getElementById('expCmpCompVid');
+      cv.src = 'http://localhost:5050/temp-video/' + entry.clipId + '?t=' + Date.now();
+      cv.style.clipPath = 'inset(0 0 0 ' + (expDivPos * 100).toFixed(1) + '%)';
+      cv.load();
+      document.getElementById('expCompSize').textContent = 'MP4: ' + expFmt(entry.size);
+    } else {
+      document.getElementById('expCmpComp').src = entry.dataUrl;
+      expUpdateDivider();
+      var fmt = expCurrentFormat.toUpperCase();
+      document.getElementById('expCompSize').textContent = fmt + ': ' + expFmt(entry.size);
+    }
+
+    badge.textContent = (pct >= 0 ? '↓ ' : '↑ ') + Math.abs(pct) + '%';
+    badge.className   = 'exp-cmp-saving' + (entry.warned ? ' warn' : '');
+    document.getElementById('expCmpFmtLbl').textContent = entry.isVideo ? 'MP4' : expCurrentFormat.toUpperCase();
+  }
+
+  // ── Export to local folder ───────────────────────────────────────────────
+  var expSaveFolder = '';
+
+  // ── AEM ──────────────────────────────────────────────────────────────────
+  function expSaveAemConfig() {
+    var folder = document.getElementById('expAemFolder').value.trim();
+    fetch('http://localhost:5050/save-aem-config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aem_folder: folder })
+    }).catch(function() {});
+  }
+
+  async function expLoadAemConfig() {
+    try {
+      var r = await fetch('http://localhost:5050/get-aem-config');
+      var d = await r.json();
+      if (d.aem_folder) document.getElementById('expAemFolder').value = d.aem_folder;
+    } catch(e) {}
+  }
+
+  async function expPushToAem() {
+    var aemFolder = document.getElementById('expAemFolder').value.trim();
+    var aemUser   = document.getElementById('expAemUser').value.trim();
+    var aemPass   = document.getElementById('expAemPass').value;
+    var statusEl  = document.getElementById('expAemStatus');
+    var btn       = document.getElementById('expAemPushBtn');
+
+    if (!aemFolder) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'Enter the DAM folder path.'; return; }
+    if (expApproved.size === 0) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'Approve files first (tick the checkboxes).'; return; }
+
+    var items = expFiles
+      .filter(function(f) { return expApproved.has(f.name) && f.fullPath; })
+      .map(function(f) { return { name: f.name, fullPath: f.fullPath, settings: expSettings[f.name] || {} }; });
+    if (!items.length) { statusEl.style.color = '#ff9800'; statusEl.textContent = 'No approved files ready to upload.'; return; }
+
+    items.forEach(function(item) { expAemStatus[item.name] = 'uploading'; });
+    expRenderFileList();
+    btn.disabled = true; btn.textContent = 'Pushing…';
+    statusEl.style.color = '#888';
+    statusEl.textContent = 'Uploading ' + items.length + ' file(s)…';
+
+    try {
+      var res = await fetch('http://localhost:5050/push-to-aem', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aem_folder: aemFolder, username: aemUser, password: aemPass, items: items })
+      });
+      var data = await res.json();
+      if (data.error) {
+        items.forEach(function(item) { expAemStatus[item.name] = 'fail'; });
+        statusEl.style.color = '#ff6b6b';
+        statusEl.textContent = '✗ ' + data.error;
+      } else {
+        data.results.forEach(function(r) { expAemStatus[r.name] = r.success ? 'ok' : 'fail'; });
+        var ok  = data.results.filter(function(r) { return r.success; }).length;
+        var bad = data.results.length - ok;
+        statusEl.style.color = bad ? '#ff9800' : '#4caf50';
+        statusEl.textContent = '✓ ' + ok + ' uploaded' + (bad ? ', ' + bad + ' failed' : '') + '.';
+      }
+    } catch(e) {
+      items.forEach(function(item) { expAemStatus[item.name] = 'fail'; });
+      statusEl.style.color = '#ff6b6b';
+      statusEl.textContent = '✗ ' + (e.message || 'Server unreachable');
+    } finally {
+      expRenderFileList();
+      btn.disabled = false; btn.textContent = '↑ Push approved to AEM';
+    }
+  }
+
+  async function expBrowseFolder() {
+    try {
+      var r = await fetch('http://localhost:5050/browse-folder');
+      var d = await r.json();
+      if (d.path) {
+        expSaveFolder = d.path;
+        // Show last two path segments so it fits in the label
+        var parts = d.path.replace(/\/$/, '').split('/');
+        var label = parts.length > 2 ? '…/' + parts.slice(-2).join('/') : d.path;
+        document.getElementById('expSavePath').textContent = label;
+        document.getElementById('expSavePath').title = d.path;
+      }
+    } catch(e) { /* server offline */ }
+  }
+
+  async function expExport() {
+    if (!expSaveFolder) {
+      await expBrowseFolder();
+      if (!expSaveFolder) return;
+    }
+
+    var toExport = expFiles.filter(function(f) {
+      return expApproved.has(f.name) && !expIsVideoPlaceholder(f);
+    });
+    if (toExport.length === 0) {
+      var cur = expFiles[expCurrentIdx];
+      if (!cur || expIsVideoPlaceholder(cur)) { return; }
+      toExport = [cur];
+    }
+
+    var btn = document.getElementById('expExportBtn');
+    btn.disabled = true; btn.textContent = 'Exporting…';
+
+    var items = toExport.map(function(f) {
+      var s = Object.assign({}, expSettings[f.name] || expDefaultSettings());
+      s.format = expCurrentFormat;
+      return { filename: f.name, fileType: expIsVideo(f) ? 'video' : 'image', fullPath: f.fullPath, settings: s };
+    });
+
+    try {
+      var r = await fetch('http://localhost:5050/export-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder: '', output_folder: expSaveFolder, items: items })
+      });
+      var d = await r.json();
+      if (d.error) {
+        btn.textContent = '✗ ' + d.error.slice(0, 30);
+        setTimeout(function() { btn.textContent = 'Export ↓'; btn.disabled = false; }, 4000);
+        return;
+      }
+      var ok   = d.results.filter(function(x) { return x.success; }).length;
+      var fail = d.results.length - ok;
+      btn.textContent = ok + ' saved' + (fail ? ', ' + fail + ' failed' : '') + ' ✓';
+      btn.style.background = '#1a3a1a';
+      btn.style.borderColor = '#4caf50';
+      btn.style.color = '#4caf50';
+      setTimeout(function() {
+        btn.textContent = 'Export ↓';
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.disabled = false;
+      }, 4000);
+    } catch(e) {
+      btn.textContent = 'Server offline';
+      setTimeout(function() { btn.textContent = 'Export ↓'; btn.disabled = false; }, 3000);
+    }
+  }
+
+  // ── Messages from code.js ────────────────────────────────────────────────
+  window.onmessage = function(event) {
+    var msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === 'prefs') {
+      if (msg.model) { modelInput.value = msg.model; updatePreview(); }
+      if (msg.page)  { pageInput.value  = msg.page;  updatePreview(); }
+      // Mirror into Export tab's naming fields
+      var em = document.getElementById('expModelInput');
+      var ep = document.getElementById('expPageInput');
+      if (em && msg.model) em.value = msg.model;
+      if (ep && msg.page)  ep.value = msg.page;
+    }
+
+    if (msg.type === 'groups') {
+      groups = msg.groups;
+      renderGroups();
+      if (msg.autoScanned) {
+        statusEl.textContent = groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' auto-scanned from selection.';
+      } else if (msg.restored) {
+        statusEl.textContent = 'Restored ' + groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' from last session.';
+      } else {
+        statusEl.textContent = groups.length + ' group' + (groups.length !== 1 ? 's' : '') + ' found. Name each section.';
+      }
+    }
+
+    if (msg.type === 'status') { statusEl.textContent = msg.text; }
+
+    if (msg.type === 'regenerate-done') {
+      for (var i = 0; i < groups.length; i++) {
+        if (rowFrameIds[i] === msg.rowFrameId) {
+          var btn = document.getElementById('regen-' + i);
+          if (btn) btn.disabled = false;
+          statusEl.textContent = 'Group #' + (i + 1) + ' regenerated.';
+          break;
+        }
+      }
+    }
+
+    if (msg.type === 'error') { statusEl.textContent = msg.text; }
+
+    if (msg.type === 'export-error') {
+      clearTimeout(expTimeout);
+      expShowError(msg.text);
+    }
+    if (msg.type === 'export-start') {
+      clearTimeout(expTimeout);
+      expTotal = msg.total; expDone = 0; expOk = 0; expVideoPending = [];
+      expBatchItemPromises = []; expFilesReady = false;
+      expUpdateProgress();
+    }
+    if (msg.type === 'export-progress') {
+      expAddItem(msg.name);
+      expSetBadge(msg.name, 'ei-pending', 'exporting…');
+    }
+    if (msg.type === 'export-item') {
+      expBatchItemPromises.push(sendItemToTool(msg));
+    }
+    if (msg.type === 'export-item-error') {
+      expSetBadge(msg.name, 'ei-error', msg.error || 'export failed');
+      expDone++;
+      expUpdateProgress();
+    }
+    if (msg.type === 'export-video-placeholder') {
+      expSetBadge(msg.name, 'ei-pending', 'finding video…');
+      expVideoPending.push(msg.name);
+    }
+    if (msg.type === 'export-complete') {
+      expFinishBatch();
+    }
+    // ── Scan-from-Figma messages ───────────────────────────────────────────
+    if (msg.type === 'scan-export-error') {
+      var prog = document.getElementById('expScanProgress');
+      var btn  = document.getElementById('expScanFigmaBtn');
+      prog.textContent = '✗ ' + msg.text;
+      btn.disabled = false;
+      setTimeout(function() { prog.style.display = 'none'; }, 3000);
+    }
+    if (msg.type === 'scan-export-start') {
+      expScanTotal = msg.total;
+      expScanDone  = 0;
+      document.getElementById('expScanProgress').textContent = 'Exporting 0 / ' + msg.total + '…';
+    }
+    if (msg.type === 'scan-export-item') {
+      expScanDone++;
+      expScanItemPromises.push(expHandleScanItem({ name: msg.name, pngBase64: msg.pngBase64,
+                          assetType: msg.assetType, nodeId: msg.nodeId || '',
+                          videoHash: msg.videoHash || '',
+                          index: expScanDone, total: expScanTotal }));
+    }
+    if (msg.type === 'scan-export-item-error') {
+      expScanDone++;
+      document.getElementById('expScanProgress').textContent =
+        'Exporting ' + expScanDone + ' / ' + expScanTotal + '… (skipped: ' + msg.name + ')';
+    }
+    if (msg.type === 'scan-export-complete') {
+      var scanTotal = msg.total;
+      Promise.all(expScanItemPromises).then(function() {
+        expScanItemPromises = [];
+        var prog = document.getElementById('expScanProgress');
+        var btn  = document.getElementById('expScanFigmaBtn');
+        prog.textContent = '✓ ' + scanTotal + ' asset' + (scanTotal !== 1 ? 's' : '') + ' loaded';
+        btn.disabled = false;
+        setTimeout(function() { prog.style.display = 'none'; }, 3000);
+        expRenderFileList();
+        expResolveVideoPending();
+      });
+    }
+
+    if (msg.type === 'done') {
+      rowFrameIds = msg.rowFrameIds || {};
+      storedUsedRatios = msg.usedRatios || [];
+      groups.forEach(function(g, i) {
+        var btn = document.getElementById('regen-' + i);
+        if (btn) btn.disabled = false;
+      });
+      statusEl.textContent = 'Done! ' + msg.count + ' group' + (msg.count !== 1 ? 's' : '') + ' generated.';
+      generateBtn.disabled = false;
+      document.getElementById('exportBtn').style.display = '';
+    }
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Large binaries / generated images
+*.png
+*.jpg
+*.jpeg
+
+# Fetched UI cache
+ui.html.fetch

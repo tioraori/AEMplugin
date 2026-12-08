@@ -1,0 +1,49 @@
+- generic [ref=f2e3]:
+  - generic [ref=f2e4]:
+    - generic:
+      - generic: Cancel
+      - generic: Log out
+    - banner [ref=f2e6]:
+      - generic:
+        - heading "Automotive Visualization Platform" [level=5] [ref=f2e8] [cursor=pointer]
+        - group [ref=f2e10]:
+          - button [ref=f2e14] [cursor=pointer]:
+            - img "help-32" [ref=f2e18]
+        - separator [ref=f2e21]
+        - group [ref=f2e23]:
+          - generic:
+            - button [ref=f2e27] [cursor=pointer]:
+              - generic [ref=f2e28]:
+                - img "A" [ref=f2e29]
+                - img "chevron-down-24" [ref=f2e32]
+            - button [ref=f2e37] [cursor=pointer]:
+              - generic [ref=f2e38]:
+                - text: GBR
+                - img "chevron-down-24" [ref=f2e41]
+        - group [ref=f2e44]:
+          - generic [ref=f2e47]:
+            - button [ref=f2e48] [cursor=pointer]:
+              - img "user-24" [ref=f2e52]
+            - generic: Logout
+    - navigation [ref=f2e80]:
+      - button "Content Creation" [ref=f2e85] [cursor=pointer]
+  - main [ref=f2e63]:
+    - generic [ref=f2e87]:
+      - heading "Welcome" [level=1] [ref=f2e88]
+      - paragraph [ref=f2e89]: The Automotive Visualization Engine (AVE) offers a high-quality 3D real-time visualization of the entire model range in multiple configurations, thus enabling the customer to experience the vehicle as a product. The desired vehicle with the selected configuration can be demonstrated to the customer even though it is not available in the showroom.
+      - paragraph [ref=f2e90]:
+        - text: For IT Service Providers requesting support for the SaaS solution, please contact us via our
+        - link "AVP Support" [ref=f2e91] [cursor=pointer]:
+          - /url: https://collaboration.msi.audi.com/jira/plugins/servlet/theme/portal/51
+        - text: .
+  - generic:
+    - generic: I have read and agree with the terms and conditions
+    - generic: Decline
+    - generic: Agree
+  - generic: Contact support
+  - generic [ref=f2e66]:
+    - generic [ref=f2e67]: Legal
+    - generic [ref=f2e70]: Imprint
+    - separator [ref=f2e74]
+    - generic [ref=f2e75]: Internal System
+    - generic [ref=f2e78]: Version 2.21.0

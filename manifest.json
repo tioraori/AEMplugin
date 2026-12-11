@@ -5,6 +5,7 @@
   "main": "code.js",
   "ui": "ui.html",
   "editorType": ["figma"],
+  "enablePrivatePluginApi": true,
   "networkAccess": {
     "allowedDomains": ["http://localhost:5050"],
     "reasoning": "Sends Figma breakpoint exports to the local asset optimisation and AEM upload server"

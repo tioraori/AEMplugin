@@ -585,7 +585,7 @@
       <span id="expVideoFolderPath" style="display:none"></span>
       <span id="expVideoFolderLabel" style="display:none"></span>
       <div class="exp-save-path-row">
-        <span style="font-size:10px;color:#555;flex-shrink:0">Save to</span>
+        <span style="font-size:10px;color:#555;flex-shrink:0">Video save to</span>
         <span id="expSavePath" style="flex:1;font-size:10px;color:#666;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;margin:0 5px">not set</span>
         <button class="btn btn-secondary btn-small" onclick="expBrowseFolder()">…</button>
       </div>
@@ -2109,9 +2109,12 @@
       return;
     }
     var items = expFiles.filter(function(f) { return expApproved.has(f.name); }).map(function(f) {
+      var s = Object.assign({}, expSettings[f.name] || expDefaultSettings());
+      s.format = expCurrentFormat;
       return { name: f.name,
                nodeId: f._nodeId || expNodeByStem[expStem(f.name)] || '',
-               isVideo: expIsVideo(f) || expIsVideoPlaceholder(f) || expIsVideoPending(f) };
+               isVideo: expIsVideo(f) || expIsVideoPlaceholder(f) || expIsVideoPending(f),
+               settings: s };
     });
     if (!items.length) { expAemSay('Approve files first (tick the checkboxes).', '#ff9800'); return; }
 
@@ -2120,7 +2123,8 @@
     expAemSay('Asking Figma to render ' + items.length + ' frame(s) and checking the AEM folder…');
     try {
       var d = await expAemFetch('/aem/plan', { author: author, folder: folder, fileKey: fileKey,
-                                               figmaToken: expAem.figmaToken, items: items });
+                                               figmaToken: expAem.figmaToken, items: items,
+                                               format: expCurrentFormat });
       if (d.error) {
         if (d.needsSignIn) expAemApplyStatus(d);
         expAemSay('✗ ' + expEsc(d.error), '#ff6b6b');
@@ -2234,58 +2238,82 @@
   }
 
   async function expExport() {
-    if (!expSaveFolder) {
-      await expBrowseFolder();
-      if (!expSaveFolder) return;
-    }
-
     var toExport = expFiles.filter(function(f) {
       return expApproved.has(f.name) && !expIsVideoPlaceholder(f);
     });
     if (toExport.length === 0) {
       var cur = expFiles[expCurrentIdx];
-      if (!cur || expIsVideoPlaceholder(cur)) { return; }
+      if (!cur || expIsVideoPlaceholder(cur)) return;
       toExport = [cur];
     }
 
     var btn = document.getElementById('expExportBtn');
     btn.disabled = true; btn.textContent = 'Exporting…';
 
-    var items = toExport.map(function(f) {
+    var extMap  = { webp: '.webp', avif: '.avif', jpeg: '.jpg' };
+    var mimeMap = { webp: 'image/webp', avif: 'image/avif', jpeg: 'image/jpeg' };
+    var ext  = extMap[expCurrentFormat]  || '.webp';
+    var mime = mimeMap[expCurrentFormat] || 'image/webp';
+
+    var images = toExport.filter(function(f) { return !expIsVideo(f); });
+    var videos = toExport.filter(function(f) { return  expIsVideo(f); });
+    var ok = 0, fail = 0;
+
+    // Images: convert and download directly as the selected format
+    for (var i = 0; i < images.length; i++) {
+      var f = images[i];
       var s = Object.assign({}, expSettings[f.name] || expDefaultSettings());
       s.format = expCurrentFormat;
-      return { filename: f.name, fileType: expIsVideo(f) ? 'video' : 'image', fullPath: f.fullPath, settings: s };
-    });
-
-    try {
-      var r = await fetch('http://localhost:5050/export-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: '', output_folder: expSaveFolder, items: items })
-      });
-      var d = await r.json();
-      if (d.error) {
-        btn.textContent = '✗ ' + d.error.slice(0, 30);
-        setTimeout(function() { btn.textContent = 'Export ↓'; btn.disabled = false; }, 4000);
-        return;
-      }
-      var ok   = d.results.filter(function(x) { return x.success; }).length;
-      var fail = d.results.length - ok;
-      btn.textContent = ok + ' saved' + (fail ? ', ' + fail + ' failed' : '') + ' ✓';
-      btn.style.background = '#1a3a1a';
-      btn.style.borderColor = '#4caf50';
-      btn.style.color = '#4caf50';
-      setTimeout(function() {
-        btn.textContent = 'Export ↓';
-        btn.style.background = '';
-        btn.style.borderColor = '';
-        btn.style.color = '';
-        btn.disabled = false;
-      }, 4000);
-    } catch(e) {
-      btn.textContent = 'Server offline';
-      setTimeout(function() { btn.textContent = 'Export ↓'; btn.disabled = false; }, 3000);
+      try {
+        var pr = await fetch('http://localhost:5050/preview-image', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullPath: f.fullPath, folder: '', filename: f.name, settings: s })
+        });
+        var data = await pr.json();
+        if (data.error) { fail++; continue; }
+        var bytes = Uint8Array.from(atob(data.data), function(c) { return c.charCodeAt(0); });
+        var blob  = new Blob([bytes], { type: mime });
+        var url   = URL.createObjectURL(blob);
+        var a     = document.createElement('a');
+        a.href = url; a.download = expStem(f.name) + ext;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+        ok++;
+      } catch(e) { fail++; }
     }
+
+    // Videos: save to local folder via the server (too large for in-browser download)
+    if (videos.length > 0) {
+      if (!expSaveFolder) { await expBrowseFolder(); }
+      if (expSaveFolder) {
+        try {
+          var vItems = videos.map(function(f) {
+            var s = Object.assign({}, expSettings[f.name] || expDefaultSettings());
+            return { filename: f.name, fileType: 'video', fullPath: f.fullPath, settings: s };
+          });
+          var vr = await fetch('http://localhost:5050/export-all', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folder: '', output_folder: expSaveFolder, items: vItems })
+          });
+          var vd = await vr.json();
+          if (vd.error) { fail += videos.length; }
+          else {
+            ok   += vd.results.filter(function(x) { return  x.success; }).length;
+            fail += vd.results.filter(function(x) { return !x.success; }).length;
+          }
+        } catch(e) { fail += videos.length; }
+      }
+    }
+
+    btn.textContent = ok + ' downloaded' + (fail ? ', ' + fail + ' failed' : '') + ' ✓';
+    btn.style.background = '#1a3a1a';
+    btn.style.borderColor = '#4caf50';
+    btn.style.color = '#4caf50';
+    setTimeout(function() {
+      btn.textContent = 'Export ↓';
+      btn.style.background = ''; btn.style.borderColor = ''; btn.style.color = '';
+      btn.disabled = false;
+    }, 4000);
   }
 
   // ── Messages from code.js ────────────────────────────────────────────────

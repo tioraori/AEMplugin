@@ -28,6 +28,7 @@ import os
 import re
 import secrets
 import struct
+import tempfile
 import threading
 import time
 import urllib.error
@@ -42,6 +43,7 @@ AUTH_SERVER = os.environ.get("AEM_MCP_AUTH_SERVER", "https://oauth.adobeaemcloud
 FIGMA_API = os.environ.get("FIGMA_API_URL", "https://api.figma.com")
 HOME = Path(os.environ.get("AEM_MCP_HOME") or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "aem-mcp")
 CLIENT_FILE = HOME / "figma-plugin-client.json"
+DEV_TOKEN_FILE = HOME / "dev-token"
 PORT = int(os.environ.get("AEM_MCP_PORT", "8789"))
 REDIRECT_URI = f"http://localhost:{PORT}/auth/callback"  # the redirect Adobe accepted for the brain's CLI
 PROTOCOL_VERSION = "2025-06-18"
@@ -60,6 +62,10 @@ NODE_ID_RE = re.compile(r"^I?\d+:\d+(;I?\d+:\d+)*$")
 FILE_KEY_RE = re.compile(r"^[A-Za-z0-9]{8,128}$")
 FIGMA_LINK_RE = re.compile(r"figma\.com/(?:file|design|proto|board|slides)/([A-Za-z0-9]+)(?:/[^/?#]+)?(?:/branch/([A-Za-z0-9]+))?")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+JPEG_SIGNATURE = b"\xff\xd8\xff"
+# Formats Figma renders itself, so AEM can fetch them straight from Figma's link and no upload is needed.
+FIGMA_NATIVE = {"png": "png", "jpeg": "jpg"}
+MIME_FOR = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp", "avif": "image/avif"}
 
 # Author environments in program p123727 (KB s36 §36.3, from get-all-aem-author-environments, 2026-11-25).
 KNOWN_ENVIRONMENTS = [
@@ -140,12 +146,13 @@ def figma_file_key(value):
     raise PushError("Paste the Figma file link (figma.com/design/…), so Figma can render the frames.")
 
 
-def aem_file_name(local_name):
-    """The AEM asset name: the plugin's export name, made safe for a DAM path, as a PNG."""
+def aem_file_name(local_name, fmt="png"):
+    """The AEM asset name: the plugin's export name, made safe for a DAM path."""
     stem = Path(local_name).stem
     stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem)
     stem = re.sub(r"-{2,}", "-", stem).strip("-.")
-    return (stem or "asset") + ".png"
+    ext = {"webp": ".webp", "avif": ".avif", "jpeg": ".jpg"}.get(fmt, ".png")
+    return (stem or "asset") + ext
 
 
 def png_size(head):
@@ -162,12 +169,16 @@ def local_png_size(path):
         return None
 
 
+def _repo_id(author):
+    return author.replace("https://", "").replace("http://", "").rstrip("/")
+
+
 def asset_link(author, path):
-    return f"{author}/ui#/aem/assetdetails.html{path}"
+    return f"https://experience.adobe.com/?repoId={_repo_id(author)}#/@volkswagengroup/aem/assetdetails.html{path}"
 
 
 def folder_link(author, folder):
-    return f"{author}/ui#/aem/assets.html{folder}"
+    return f"https://experience.adobe.com/?repoId={_repo_id(author)}#/@volkswagengroup/assets/browse{folder}"
 
 
 # ------------------------------------------------------------------ sign-in (OAuth 2 + PKCE + dynamic client registration)
@@ -227,6 +238,8 @@ def _keep(tok):
     _session = {
         "access": tok["access_token"],
         "refresh": tok.get("refresh_token") or previous.get("refresh"),
+        # base_refresh is the original resource-independent refresh token from sign-in; preserved forever.
+        "base_refresh": previous.get("base_refresh") or tok.get("refresh_token"),
         "expires_at": time.time() + float(tok.get("expires_in") or 3600) - 60,
         "who": _signed_in_as(tok["access_token"]) or previous.get("who"),
     }
@@ -309,7 +322,8 @@ def start_sign_in():
         "code_challenge_method": "S256",
         "redirect_uri": REDIRECT_URI,
         "state": state,
-        "resource": MCP_URL,
+        # No resource here so the refresh_token is not bound to a single audience;
+        # we exchange it for MCP or AEM-author scopes separately as needed.
     })
     auth_url = f"{AUTH_SERVER}/oauth/authorize?{params}"
     try:
@@ -339,21 +353,36 @@ def _await_callback(server, c, verifier):
             _signin.update(state="error", error=why, auth_url=None)
         return
     try:
-        tok = _token_request({
+        # Step 1: Exchange auth code without a resource → general refresh_token not bound to any audience.
+        init_tok = _token_request({
             "grant_type": "authorization_code",
             "code": server.code,
             "redirect_uri": REDIRECT_URI,
             "client_id": c["client_id"],
             "client_secret": c["client_secret"],
             "code_verifier": verifier,
-            "resource": MCP_URL,
         })
+        base_refresh = init_tok.get("refresh_token")
+        # Step 2: Exchange the general refresh_token for an MCP-scoped access_token.
+        try:
+            mcp_tok = _token_request({
+                "grant_type": "refresh_token",
+                "refresh_token": base_refresh or init_tok["access_token"],
+                "client_id": c["client_id"],
+                "client_secret": c["client_secret"],
+                "resource": MCP_URL,
+            })
+        except PushError:
+            mcp_tok = init_tok  # fall back to the initial token if the MCP exchange fails
     except PushError as e:
         with _lock:
             _signin.update(state="error", error=str(e), auth_url=None)
         return
     with _lock:
-        _keep(tok)
+        _keep(mcp_tok)
+        # Preserve the original general refresh_token so _aem_author_token can use it.
+        if base_refresh:
+            _session["base_refresh"] = base_refresh
         _signin.update(state="idle", error=None, auth_url=None)
     print(f"[aem] signed in{' as ' + _session['who'] if _session.get('who') else ''}")
 
@@ -534,7 +563,7 @@ def search_existing(author, folder, names):
     if not names:
         return set()
     host = key_for("search-aem-assets", HOST_KEY_RE, "aemUrl")
-    args = {host: author, "limit": 100, "termFilters": [
+    args = {host: author, "limit": 50, "termFilters": [
         {"key": "repositoryMetadata.repo:ancestors", "value": folder},
         {"key": "repositoryMetadata.repo:name", "value": list(names)},
     ]}
@@ -594,7 +623,7 @@ def environments():
     return out or known_environments()
 
 
-def import_one(author, folder, file_name, url, size):
+def import_one(author, folder, file_name, url, size, mime_type="image/png"):
     tool = tools().get("import-aem-asset")
     if not tool:
         raise PushError("This AEM connector doesn't offer import-aem-asset.")
@@ -610,7 +639,7 @@ def import_one(author, folder, file_name, url, size):
                         f"(import-aem-asset takes: {', '.join(props) or 'nothing'})")
     args = {host: author, folder_key: folder, url_key: url, name_key: file_name}
     if "mimeType" in props:
-        args["mimeType"] = "image/png"
+        args["mimeType"] = mime_type
     if "fileSize" in props and size:
         args["fileSize"] = size
     return call_tool("import-aem-asset", args)
@@ -641,8 +670,8 @@ def _landed(author, folder, file_name):
 
 # ------------------------------------------------------------------ Figma render links
 
-def figma_render_links(file_key, token, nodes):
-    """{node_id: public PNG link or None}. `nodes` is a list of (node_id, scale)."""
+def figma_render_links(file_key, token, nodes, fmt="png"):
+    """{node_id: public link or None}. `nodes` is a list of (node_id, scale)."""
     by_scale = {}
     for node_id, scale in nodes:
         by_scale.setdefault(scale, []).append(node_id)
@@ -650,7 +679,7 @@ def figma_render_links(file_key, token, nodes):
     for scale, ids in by_scale.items():
         for i in range(0, len(ids), 10):
             chunk = ids[i:i + 10]
-            query = urllib.parse.urlencode({"ids": ",".join(chunk), "format": "png",
+            query = urllib.parse.urlencode({"ids": ",".join(chunk), "format": FIGMA_NATIVE.get(fmt, "png"),
                                             "scale": f"{scale:g}", "use_absolute_bounds": "true"})
             for attempt in range(3):
                 status, hdrs, raw = _http("GET", f"{FIGMA_API}/v1/images/{file_key}?{query}",
@@ -675,8 +704,8 @@ def figma_render_links(file_key, token, nodes):
     return out
 
 
-def probe_like_aem(url):
-    """Checks AEM can download `url`: (size_bytes, png_size, None) or (None, None, why)."""
+def probe_like_aem(url, fmt="png"):
+    """Checks AEM can download `url`: (size_bytes, dims_or_None, None) or (None, None, why)."""
     parts = urllib.parse.urlsplit(url)
     local_ok = os.environ.get("AEM_MCP_ALLOW_LOCAL_SOURCES") == "1" and parts.hostname in ("127.0.0.1", "localhost")
     if (parts.scheme != "https" and not local_ok) or re.search(r"\s", url):
@@ -686,15 +715,132 @@ def probe_like_aem(url):
     if status not in (200, 206):
         return None, None, f"HTTP {status}"
     ctype = (hdrs.get("Content-Type") or "").split(";")[0].strip().lower()
-    if raw[:8] != PNG_SIGNATURE or ctype not in ("image/png", "application/octet-stream", "binary/octet-stream"):
-        return None, None, f"it's served as {ctype or 'an unknown type'}, not a PNG"
+    generic = ("application/octet-stream", "binary/octet-stream")
+    if fmt == "jpeg":
+        ok = raw[:3] == JPEG_SIGNATURE and ctype in ("image/jpeg", "image/jpg") + generic
+        label = "a JPEG"
+    else:
+        ok = raw[:8] == PNG_SIGNATURE and ctype in ("image/png",) + generic
+        label = "a PNG"
+    if not ok:
+        return None, None, f"it's served as {ctype or 'an unknown type'}, not {label}"
     total = None
     m = re.search(r"/(\d+)$", hdrs.get("Content-Range") or "")
     if m:
         total = int(m.group(1))
     elif status == 200:
         total = int(hdrs.get("Content-Length") or len(raw))
-    return total, png_size(raw[:24]), None
+    # Only PNG carries its size in the first bytes; JPEG dimensions aren't worth parsing for a warning.
+    return total, (png_size(raw[:24]) if fmt == "png" else None), None
+
+
+# ------------------------------------------------------------------ format conversion + direct upload
+
+_converter = None
+
+
+def set_converter(fn):
+    """Register the Export button's convert_image(path, settings) so pushes produce identical bytes."""
+    global _converter
+    _converter = fn
+
+
+def _convert_file(path, settings):
+    """Convert an image on disk through the shared converter. Returns (bytes, mime_type)."""
+    if _converter is None:
+        raise PushError("The image converter isn't available, so nothing was uploaded.")
+    result = _converter(path, settings) or {}
+    if result.get("error"):
+        raise PushError(f"Couldn't convert to {settings.get('format', '')}: {result['error']}")
+    data = result.get("data")
+    if not data:
+        raise PushError("The image converter returned nothing.")
+    return base64.b64decode(data), result.get("mime") or "application/octet-stream"
+
+
+def _dev_token():
+    """An AEM developer token, if one was provided. The MCP sign-in can't authenticate the upload API."""
+    value = (os.environ.get("AEM_DEV_TOKEN") or "").strip()
+    if value:
+        return value
+    try:
+        return DEV_TOKEN_FILE.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def _aem_author_token(author):
+    """Return an AEM-author-scoped token for the Assets HTTP API."""
+    _access_token()  # ensure signed in and refresh if needed
+    with _lock:
+        base_refresh = (_session.get("base_refresh") or _session.get("refresh")) if _session else None
+    if not base_refresh:
+        raise PushError("No refresh token. Sign out of AEM and sign back in.")
+    try:
+        c = _client()
+        body = _token_request({
+            "grant_type": "refresh_token",
+            "refresh_token": base_refresh,
+            "client_id": c["client_id"],
+            "client_secret": c["client_secret"],
+            "resource": author,
+        })
+        return body["access_token"]
+    except PushError as e:
+        raise PushError(
+            f"Couldn't get an AEM upload token ({e}). "
+            "Sign out of AEM and sign back in, then try again."
+        ) from None
+
+
+def _direct_upload(author, folder, file_name, file_bytes, mime_type, token):
+    """Upload file_bytes to AEM via Direct Binary Upload API."""
+    folder_path = folder.lstrip("/")
+    file_size = len(file_bytes)
+    initiate_url = f"{author}/api/assets/{urllib.parse.quote(folder_path, safe='/')}.initiateUpload.json"
+    init_data = urllib.parse.urlencode({"fileName": file_name, "fileSize": str(file_size)}).encode()
+    status, _, raw = _http("POST", initiate_url,
+                           {"Authorization": f"Bearer {token}",
+                            "Content-Type": "application/x-www-form-urlencoded"},
+                           init_data, timeout=60)
+    result = _json(raw)
+    if status in (401, 403):
+        raise PushError(
+            f"AEM rejected the upload credentials (HTTP {status}). The Adobe sign-in can't authenticate this API: "
+            "it comes from the AEM MCP service and only works with the MCP connector. Add an AEM developer token "
+            f"(Cloud Manager → Developer Console → Local token) to {DEV_TOKEN_FILE} and push again.")
+    if status >= 300 or not isinstance(result, dict):
+        raise PushError(f"AEM upload init failed (HTTP {status}): {_plain((raw or b'').decode('utf-8', 'replace'), 200)}")
+    files_info = result.get("files") or []
+    if not files_info:
+        raise PushError("AEM upload init returned no upload targets.")
+    upload_uris = files_info[0].get("uploadURIs") or []
+    upload_token = files_info[0].get("uploadToken") or ""
+    complete_uri = result.get("completeURI") or ""
+    if not upload_uris or not complete_uri:
+        raise PushError("AEM upload init response is missing uploadURIs or completeURI.")
+    n_parts = len(upload_uris)
+    chunk_size = (file_size + n_parts - 1) // n_parts
+    for i, uri in enumerate(upload_uris):
+        chunk = file_bytes[i * chunk_size:(i + 1) * chunk_size]
+        put_status, _, _ = _http("PUT", uri,
+                                 {"Content-Type": mime_type, "Content-Length": str(len(chunk))},
+                                 chunk, timeout=180)
+        if put_status not in (200, 201):
+            raise PushError(f"AEM presigned PUT part {i + 1}/{n_parts} failed (HTTP {put_status}).")
+    complete_url = f"{author}{complete_uri}"
+    complete_data = urllib.parse.urlencode({
+        "fileName": file_name,
+        "mimeType": mime_type,
+        "uploadToken": upload_token,
+    }).encode()
+    comp_status, _, raw = _http("POST", complete_url,
+                                {"Authorization": f"Bearer {token}",
+                                 "Content-Type": "application/x-www-form-urlencoded"},
+                                complete_data, timeout=60)
+    if comp_status >= 300:
+        raise PushError(f"AEM upload complete failed (HTTP {comp_status}): "
+                        f"{_plain((raw or b'').decode('utf-8', 'replace'), 200)}")
 
 
 # ------------------------------------------------------------------ plan → push
@@ -712,12 +858,15 @@ def _public(plan):
     }
 
 
-def build_plan(author, folder, file_key, figma_token, items):
+def build_plan(author, folder, file_key, figma_token, items, fmt="webp"):
     """Checks everything AEM will need, without writing anything. Returns the plan to show the person."""
     author = check_author(author)
     folder = check_folder(folder)
     file_key = figma_file_key(file_key)
     figma_token = (figma_token or "").strip()
+    fmt = (fmt or "webp").lower()
+    if fmt not in ("webp", "avif", "jpeg"):
+        fmt = "webp"
     if not figma_token:
         raise PushError("Add your Figma access token first, so Figma can render the frames for AEM.")
     if not items:
@@ -729,14 +878,15 @@ def build_plan(author, folder, file_key, figma_token, items):
     rows, taken = [], {}
     for it in items:
         name = str(it.get("name") or "")
-        file_name = aem_file_name(name)
+        file_name = aem_file_name(name, fmt)
         try:
             scale = float(it.get("scale") or 1)
         except (TypeError, ValueError):
             scale = 0
         row = {"name": name, "fileName": file_name, "path": f"{folder}/{file_name}", "action": "import",
                "why": None, "warn": None, "state": None, "link": None, "size": None, "dims": None,
-               "nodeId": it.get("nodeId") or "", "scale": scale, "localPath": it.get("localPath")}
+               "nodeId": it.get("nodeId") or "", "scale": scale, "localPath": it.get("localPath"),
+               "settings": it.get("settings") or {}}
         if not NODE_ID_RE.match(row["nodeId"]):
             row.update(action="error", why="Not linked to a Figma frame. Send it from Figma again.")
         elif not 0.01 <= scale <= 4:
@@ -759,14 +909,16 @@ def build_plan(author, folder, file_key, figma_token, items):
             r.update(action="skip", why="Already in this folder. Never overwritten.")
 
     todo = [r for r in rows if r["action"] == "import"]
-    links = figma_render_links(file_key, figma_token, [(r["nodeId"], r["scale"]) for r in todo]) if todo else {}
+    links = figma_render_links(file_key, figma_token, [(r["nodeId"], r["scale"]) for r in todo], fmt) if todo else {}
     for r in todo:
         url = links.get(r["nodeId"])
         if not url:
             r.update(action="error", why="Figma couldn't render this frame. Was it deleted or hidden?")
             continue
-        size, dims, why = probe_like_aem(url)
-        if why:
+        # Formats Figma can't render are converted locally and uploaded, so its link is only a fallback.
+        has_local = bool(r["localPath"]) and os.path.exists(r["localPath"])
+        size, dims, why = probe_like_aem(url, fmt)
+        if why and not (fmt not in FIGMA_NATIVE and has_local):
             r.update(action="error", why=f"AEM wouldn't be able to download Figma's copy ({why}).")
             continue
         r.update(url=url, size=size, dims=dims)
@@ -775,7 +927,7 @@ def build_plan(author, folder, file_key, figma_token, items):
             r["warn"] = f"Figma's copy is {dims[0]}×{dims[1]} px; the local export is {local[0]}×{local[1]} px."
 
     plan = {"id": secrets.token_hex(8), "created": time.time(), "author": author, "folder": folder,
-            "state": "ready", "rows": rows}
+            "fmt": fmt, "state": "ready", "rows": rows}
     with _lock:
         for pid in [p for p, v in _plans.items() if time.time() - v["created"] > 2 * PLAN_TTL]:
             del _plans[pid]
@@ -810,6 +962,7 @@ def start_push(plan_id):
 
 def _run_push(plan):
     author, folder = plan["author"], plan["folder"]
+    fmt = plan.get("fmt", "png")
     todo = [r for r in plan["rows"] if r["action"] == "import"]
     try:
         # Check again just before importing, so nothing that arrived since the check is overwritten.
@@ -820,11 +973,40 @@ def _run_push(plan):
         for r in [r for r in todo if r["action"] == "import"]:
             r["state"] = "importing"
             try:
-                job = import_one(author, folder, r["fileName"], r["url"], r["size"])
+                # Figma can't render this format, so convert locally and upload the bytes ourselves.
+                if fmt not in FIGMA_NATIVE:
+                    settings = dict(r.get("settings") or {})
+                    settings["format"] = fmt
+                    src, tmp = r.get("localPath"), None
+                    try:
+                        if not src or not os.path.exists(src):
+                            # No local export on disk: fall back to Figma's render, same converter.
+                            dl_status, _, png_bytes = _http("GET", r["url"], timeout=180)
+                            if dl_status not in (200, 206):
+                                raise PushError(f"Couldn't download Figma render (HTTP {dl_status}).")
+                            fd, tmp = tempfile.mkstemp(suffix=".png")
+                            os.close(fd)
+                            with open(tmp, "wb") as fh:
+                                fh.write(png_bytes)
+                            src = tmp
+                        file_bytes, mime_type = _convert_file(src, settings)
+                    finally:
+                        if tmp:
+                            try:
+                                os.unlink(tmp)
+                            except OSError:
+                                pass
+                    aem_tok = _dev_token() or _aem_author_token(author)
+                    _direct_upload(author, folder, r["fileName"], file_bytes, mime_type, aem_tok)
+                    r.update(state="done", link=asset_link(author, r["path"]))
+                    continue
+
+                job = import_one(author, folder, r["fileName"], r["url"], r["size"],
+                                 MIME_FOR.get(fmt, "image/png"))
             except NotSignedIn:
                 raise
             except PushError as e:
-                if _landed(author, folder, r["fileName"]):
+                if fmt in FIGMA_NATIVE and _landed(author, folder, r["fileName"]):
                     r.update(state="done", link=asset_link(author, r["path"]))
                 else:
                     r.update(state="failed", why=str(e))

@@ -1480,6 +1480,10 @@ def convert_image(input_path, settings):
     return _run_ffmpeg_convert(input_path, suffix, mime, fmt, quality)
 
 
+# The AEM push converts with this same function, so its uploads match the Export button byte for byte.
+aem_mcp.set_converter(convert_image)
+
+
 @app.route("/preview-image", methods=["POST"])
 def preview_image():
     data       = request.json
@@ -1910,6 +1914,17 @@ def aem_environments():
     return _aem_call(lambda: {"environments": aem_mcp.environments()})
 
 
+@app.route("/aem/tools")
+def aem_tools():
+    """What the AEM connector actually offers, to see whether any tool can take file content."""
+    def run():
+        return {"tools": [{"name": n,
+                           "takes": sorted((t.get("inputSchema") or {}).get("properties") or {}),
+                           "about": (t.get("description") or "")[:160]}
+                          for n, t in sorted(aem_mcp.tools().items())]}
+    return _aem_call(run)
+
+
 def _incoming_file(name: str):
     """The export on disk for a file name from the plugin's list, or None. Never leaves the exports folder."""
     if not name or "/" in name or "\\" in name or name.startswith("."):
@@ -1938,8 +1953,10 @@ def aem_plan():
                 "rounded": source.get("rounded", False),
                 "isVideo": bool(it.get("isVideo")),
                 "localPath": str(local) if local else None,
+                "settings": it.get("settings") or {},
             })
-        plan = aem_mcp.build_plan(author, folder, data.get("fileKey"), data.get("figmaToken"), items)
+        plan = aem_mcp.build_plan(author, folder, data.get("fileKey"), data.get("figmaToken"), items,
+                                  fmt=data.get("format", "webp"))
         aem_config.update({"aem_author": plan["author"], "aem_folder": plan["folder"]})
         _save_config({"aem_config": aem_config})
         return plan
